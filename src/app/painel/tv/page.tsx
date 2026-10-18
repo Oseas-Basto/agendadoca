@@ -1,0 +1,127 @@
+import { AutoAtualizar } from "@/components/AutoAtualizar";
+import { TelaCheia } from "@/components/TelaCheia";
+import { hora } from "@/lib/datas";
+import { exigirPapel } from "@/lib/papel";
+import { haTempo, lerPatio } from "@/lib/patio";
+import { createClient } from "@/lib/supabase/server";
+import { nomeTransportadora, SELECT_AGENDAMENTO, type Agendamento } from "@/lib/tipos";
+
+export const metadata = { title: "Painel de TV · AgendaDoca" };
+
+/**
+ * Tela para a TV da portaria/pátio: quem foi chamado para qual doca, quem espera e os próximos.
+ * Mostra só placa, transportadora e doca (sem telefone ou nome de motorista).
+ */
+export default async function PainelTV() {
+  await exigirPapel(["admin", "operador", "portaria"]);
+  const supabase = await createClient();
+  const agora = new Date();
+  const [patio, { data: proximosData }] = await Promise.all([
+    lerPatio(supabase),
+    supabase
+      .from("agendamentos")
+      .select(SELECT_AGENDAMENTO)
+      .eq("status", "confirmado")
+      .gte("inicio", new Date(agora.getTime() - 30 * 60000).toISOString())
+      .lt("inicio", new Date(agora.getTime() + 3 * 3600000).toISOString())
+      .order("inicio")
+      .limit(8),
+  ]);
+  const proximos = (proximosData ?? []) as unknown as Agendamento[];
+
+  // Chamados: quem está na doca, do chamado mais recente para o mais antigo
+  const chamados = patio.docas
+    .map((d) => {
+      const s = patio.situacao.get(d.id);
+      return s?.tipo === "ocupada" ? { doca: d.nome, a: s.agendamento, desde: s.desde } : null;
+    })
+    .filter((x): x is { doca: string; a: Agendamento; desde: string | null } => !!x)
+    .sort((x, y) => (y.desde ?? "").localeCompare(x.desde ?? ""));
+
+  return (
+    <main id="painel-tv" className="flex min-h-screen flex-col gap-6 bg-[#0B0D0F] p-6 text-white sm:p-10">
+      <AutoAtualizar segundos={15} />
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold sm:text-4xl">Chamada de veículos</h1>
+        <div className="flex items-center gap-4">
+          <span className="font-mono text-3xl tabular-nums sm:text-4xl">{hora(agora.toISOString())}</span>
+          <TelaCheia />
+        </div>
+      </div>
+
+      <section aria-labelledby="tv-chamados" className="flex flex-col gap-3">
+        <h2 id="tv-chamados" className="text-xl font-semibold uppercase tracking-widest text-orange-300">
+          Dirija-se à doca
+        </h2>
+        {chamados.length === 0 ? (
+          <p className="text-2xl text-white/50">Nenhum veículo chamado agora.</p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {chamados.map(({ doca, a, desde }, i) => (
+              <div
+                key={a.id}
+                className={`flex items-center justify-between gap-4 rounded-2xl px-6 py-5 ${
+                  i === 0 ? "bg-orange-500 text-black" : "bg-white/10"
+                }`}
+              >
+                <div className="flex min-w-0 flex-col">
+                  <span className="font-mono text-5xl font-bold tracking-wider sm:text-6xl">{a.placa ?? "—"}</span>
+                  <span className={`truncate text-lg ${i === 0 ? "text-black/70" : "text-white/60"}`}>
+                    {nomeTransportadora(a) ?? a.fornecedor ?? ""}
+                    {desde ? ` · chamado ${haTempo(desde)}` : ""}
+                  </span>
+                </div>
+                <span className="shrink-0 text-right text-4xl font-bold sm:text-5xl">→ {doca}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section aria-labelledby="tv-fila" className="flex flex-col gap-3">
+          <h2 id="tv-fila" className="text-xl font-semibold uppercase tracking-widest text-purple-300">
+            Aguardando no pátio · {patio.fila.length}
+          </h2>
+          {patio.fila.length === 0 ? (
+            <p className="text-xl text-white/50">Ninguém aguardando.</p>
+          ) : (
+            <ol className="flex flex-col gap-2">
+              {patio.fila.slice(0, 10).map(({ agendamento: a, chegada }, i) => (
+                <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-5 py-3 text-2xl">
+                  <span className="flex items-center gap-3">
+                    <span className="w-8 text-white/40">{i + 1}º</span>
+                    <span className="font-mono font-bold">{a.placa ?? "—"}</span>
+                    {a.prioritaria && <span className="rounded-full bg-red-600 px-3 py-0.5 text-base font-bold">Prioridade</span>}
+                  </span>
+                  <span className="text-lg text-white/60">{chegada ? haTempo(chegada) : ""}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <section aria-labelledby="tv-proximos" className="flex flex-col gap-3">
+          <h2 id="tv-proximos" className="text-xl font-semibold uppercase tracking-widest text-sky-300">
+            Próximos agendados
+          </h2>
+          {proximos.length === 0 ? (
+            <p className="text-xl text-white/50">Nenhum agendamento nas próximas 3 horas.</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {proximos.map((a) => (
+                <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-5 py-3 text-2xl">
+                  <span className="font-mono tabular-nums">{hora(a.inicio)}</span>
+                  <span className="min-w-0 flex-1 truncate px-3 text-lg text-white/70">
+                    {nomeTransportadora(a) ?? a.fornecedor ?? ""}
+                  </span>
+                  <span className="font-mono font-bold">{a.placa ?? ""}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}

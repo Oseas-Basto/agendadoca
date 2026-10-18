@@ -1,0 +1,447 @@
+import Link from "next/link";
+import { AvisoErro } from "@/components/AvisoErro";
+import { AutoAtualizar } from "@/components/AutoAtualizar";
+import { BotaoStatus } from "@/components/BotaoStatus";
+import { ChamarDoca } from "@/components/ChamarDoca";
+import { LiberarChegada } from "@/components/LiberarChegada";
+import { ResumoNotas } from "@/components/ResumoNotas";
+import { SeloPrioridade } from "@/components/SeloPrioridade";
+import { StatusPill } from "@/components/StatusPill";
+import { createClient } from "@/lib/supabase/server";
+import { diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } from "@/lib/datas";
+import { barrarPortaria, podeChamarDoca, podeDecidir } from "@/lib/papel";
+import { haTempo, lerPatio, type Patio } from "@/lib/patio";
+import { docaAtende, duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento, type Doca, type Operacao } from "@/lib/tipos";
+import { CalendarioMes, somarMeses, type ContagemDia } from "./CalendarioMes";
+
+type Props = { searchParams: Promise<{ dia?: string; mes?: string; erro?: string }> };
+
+export const metadata = { title: "Agenda do dia · AgendaDoca" };
+
+const ATIVOS = ["solicitado", "confirmado", "chegou", "em_doca"];
+
+/** Maior número de caminhões da operação ao mesmo tempo dentro de [ini, fim). */
+function pico(lista: Agendamento[], operacao: Operacao, ini: number, fim: number): number {
+  const daOp = lista.filter((a) => a.operacao === operacao && ATIVOS.includes(a.status));
+  const pontos = [ini, ...daOp.map((a) => new Date(a.inicio).getTime()).filter((t) => t > ini && t < fim)];
+  let max = 0;
+  for (const t of pontos) {
+    const n = daOp.filter((a) => new Date(a.inicio).getTime() <= t && new Date(a.fim).getTime() > t).length;
+    max = Math.max(max, n);
+  }
+  return max;
+}
+
+function Cartao({
+  a,
+  origem,
+  agora,
+  decide,
+  patio,
+}: {
+  a: Agendamento;
+  origem: string;
+  agora: number;
+  decide: boolean;
+  patio: Patio | null;
+}) {
+  const atrasado = a.status === "confirmado" && new Date(a.inicio).getTime() < agora;
+  const passo = PROXIMO_PASSO[a.status];
+  const encerrado = a.status === "concluido" || a.status === "no_show";
+  const minutos = Math.round((new Date(a.fim).getTime() - new Date(a.inicio).getTime()) / 60000);
+  return (
+    <article
+      className={`cartao flex min-w-0 flex-col gap-2 p-4 ${atrasado ? "border-2 border-red-700" : ""} ${
+        encerrado ? "opacity-70" : ""
+      } ${a.status === "solicitado" ? "border-dashed border-amber-600" : ""}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-sm text-apagado">
+          {hora(a.inicio)}–{hora(a.fim)} · {a.codigo}
+        </span>
+        <span className="flex flex-wrap justify-end gap-1">
+          <SeloPrioridade prioritaria={a.prioritaria} />
+          <StatusPill status={a.status} atrasado={atrasado} />
+        </span>
+      </div>
+      <div className="font-semibold">{nomeTransportadora(a) ?? "Transportadora a informar"}</div>
+      <div className="text-sm text-[#3A3F45]">
+        {a.operacao === "descarga" ? "Descarga" : "Carga"}
+        {a.fornecedor ? ` · ${a.fornecedor}` : ""}
+        {a.qtd_paletes != null ? ` · ${a.qtd_paletes} paletes` : ""}
+        {` · ${duracaoTexto(minutos)}`}
+      </div>
+      <ResumoNotas notas={a.notas_fiscais} compacto />
+      {(a.placa || a.docas?.nome) && (
+        <div className="text-sm text-apagado">
+          {a.placa && <span className="font-mono">{a.placa}</span>}
+          {a.motorista_nome ? ` · ${a.motorista_nome}` : ""}
+          {a.docas?.nome && (a.status === "em_doca" || a.status === "liberado" || encerrado) ? (
+            <span className="font-semibold text-ink"> · {a.docas.nome}</span>
+          ) : null}
+        </div>
+      )}
+      {a.status === "solicitado" && decide && (
+        <Link href="/painel/solicitacoes" className="btn-claro mt-1 w-full">
+          Analisar solicitação
+        </Link>
+      )}
+      {a.status === "chegou" &&
+        (patio ? (
+          <div className="mt-1">
+            {a.precisa_liberacao ? (
+              <LiberarChegada id={a.id} origem={origem} />
+            ) : (
+              <ChamarDoca id={a.id} origem={origem} docasLivres={patio.livresPara(a.operacao)} />
+            )}
+          </div>
+        ) : (
+          <p className="mt-1 text-sm font-semibold text-apagado">No pátio · aguardando chamada para a doca</p>
+        ))}
+      {passo && patio && (
+        <div className="mt-1">
+          <BotaoStatus id={a.id} status={passo.status} rotulo={passo.rotulo} origem={origem} />
+        </div>
+      )}
+      {patio && a.operacao === "descarga" && (a.status === "em_doca" || a.status === "liberado" || a.status === "concluido") && (
+        <Link href={`/painel/ocorrencias/nova?agendamento=${a.id}`} className="mt-1 text-sm font-semibold text-red-800 underline underline-offset-2">
+          Registrar ocorrência (falta, sobra, avaria…)
+        </Link>
+      )}
+      {atrasado && decide && (
+        <BotaoStatus
+          id={a.id}
+          status="no_show"
+          rotulo="Marcar não compareceu"
+          origem={origem}
+          classe="btn mt-1 w-full border border-red-700 bg-white text-red-800 hover:bg-red-50"
+        />
+      )}
+    </article>
+  );
+}
+
+/** Uma doca agora: livre, ocupada (por quem e há quanto tempo) ou bloqueada. */
+function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; origem: string; chama: boolean }) {
+  const sit = patio.situacao.get(doca.id) ?? { tipo: "livre" as const };
+  const operacao = { recebimento: "Recebimento", expedicao: "Expedição", ambas: "Ambas" }[doca.operacao];
+
+  if (sit.tipo === "ocupada") {
+    const a = sit.agendamento;
+    const passou = new Date(a.fim).getTime() < Date.now();
+    const outras = patio.livresPara(a.operacao).filter((d) => d.id !== doca.id);
+    return (
+      <article className="cartao flex min-w-0 flex-col gap-2 border-l-4 border-l-marca p-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-semibold">{doca.nome}</h3>
+          <span className="text-xs font-semibold text-orange-800">Ocupada</span>
+        </div>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
+          <SeloPrioridade prioritaria={a.prioritaria} />
+        </span>
+        <span className="text-sm">
+          {nomeTransportadora(a) ?? "—"} · {a.operacao === "descarga" ? "descarga" : "carga"}
+        </span>
+        <span className={`text-sm ${passou ? "font-semibold text-red-800" : "text-apagado"}`}>
+          {sit.desde ? `Na doca ${haTempo(sit.desde)}` : "Na doca"} · previsto até {hora(a.fim)}
+        </span>
+        <BotaoStatus id={a.id} status="liberado" rotulo="Finalizar e liberar doca" origem={origem} classe="btn-marca w-full" />
+        {chama && outras.length > 0 && (
+          <details>
+            <summary className="cursor-pointer py-1 text-sm text-apagado">Trocar de doca</summary>
+            <div className="pt-2">
+              <ChamarDoca id={a.id} origem={origem} docasLivres={outras} modo="trocar" />
+            </div>
+          </details>
+        )}
+      </article>
+    );
+  }
+
+  if (sit.tipo === "bloqueada") {
+    return (
+      <article
+        className="flex min-w-0 flex-col gap-1 rounded-xl border border-linha p-4"
+        style={{ backgroundImage: "repeating-linear-gradient(45deg, #F1F2EF 0 8px, #E9EBE6 8px 16px)" }}
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-semibold">{doca.nome}</h3>
+          <span className="text-xs font-semibold text-apagado">Bloqueada</span>
+        </div>
+        <span className="text-sm">{sit.motivo ?? "Sem motivo informado"}</span>
+      </article>
+    );
+  }
+
+  return (
+    <article className="flex min-w-0 flex-col gap-1 rounded-xl border border-green-300 bg-green-50 p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="font-semibold">{doca.nome}</h3>
+        <span className="text-xs font-semibold text-green-800">Livre</span>
+      </div>
+      <span className="text-sm text-apagado">{operacao}</span>
+    </article>
+  );
+}
+
+export default async function Agenda({ searchParams }: Props) {
+  const params = await searchParams;
+  const hoje = hojeISO();
+  const dia = diaValido(params.dia) ? params.dia : hoje;
+  const ehHoje = dia === hoje;
+  const { de, ate } = limitesDoDia(dia);
+  const origem = `/painel/agenda?dia=${dia}`;
+  // Mês mostrado no calendário (pode navegar sem trocar o dia aberto)
+  const mes = params.mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : dia.slice(0, 7);
+  const diaSemana = new Date(`${dia}T12:00:00Z`).getUTCDay();
+
+  const supabase = await createClient();
+  const papel = await barrarPortaria();
+  const decide = podeDecidir(papel);
+  const chama = podeChamarDoca(papel);
+
+  const [{ data: lista, error }, { data: doMes }, { data: unidadeData }, { data: janelaData }, patio] = await Promise.all([
+    supabase
+      .from("agendamentos")
+      .select(SELECT_AGENDAMENTO)
+      .gte("inicio", de)
+      .lt("inicio", ate)
+      .not("status", "in", "(recusado,cancelado)")
+      .order("inicio"),
+    supabase
+      .from("agendamentos")
+      .select("inicio, status")
+      .gte("inicio", `${mes}-01T00:00:00-03:00`)
+      .lt("inicio", `${somarMeses(mes, 1)}-01T00:00:00-03:00`)
+      .not("status", "in", "(recusado,cancelado)")
+      .limit(5000),
+    supabase.from("unidades").select("capacidade_descarga, capacidade_carga").order("criado_em").limit(1).maybeSingle(),
+    supabase.from("janelas_unidade").select("hora_inicio, hora_fim").eq("dia_semana", diaSemana).limit(1).maybeSingle(),
+    lerPatio(supabase),
+  ]);
+
+  // Quem entrou sem agendamento e ainda está dentro (só no dia de hoje)
+  const { data: avulsasData } = ehHoje
+    ? await supabase
+        .from("entradas")
+        .select("id, tipo, placa, pessoa_nome, empresa_origem, entrada_em, setor")
+        .is("saida_em", null)
+        .order("entrada_em")
+    : { data: [] };
+  const avulsas = (avulsasData ?? []) as unknown as {
+    id: string;
+    tipo: "veiculo_sem_agendamento" | "outra_entrega";
+    placa: string | null;
+    pessoa_nome: string;
+    empresa_origem: string | null;
+    entrada_em: string;
+    setor: string;
+  }[];
+
+  // Quantos agendamentos (e quantos aguardando aprovação) há em cada dia do mês
+  const contagem: Record<string, ContagemDia> = {};
+  for (const a of (doMes ?? []) as { inicio: string; status: string }[]) {
+    const d = diaDoISO(a.inicio);
+    contagem[d] ??= { total: 0, pendentes: 0 };
+    contagem[d].total++;
+    if (a.status === "solicitado") contagem[d].pendentes++;
+  }
+
+  const agendamentos = (lista ?? []) as unknown as Agendamento[];
+  const agora = Date.now();
+  const atrasado = (a: Agendamento) => a.status === "confirmado" && new Date(a.inicio).getTime() < agora;
+  const contar = (f: (a: Agendamento) => boolean) => agendamentos.filter(f).length;
+
+  // Capacidade por operação: configurada pelo admin, nunca acima do nº de docas ativas que atendem
+  const unidade = unidadeData as { capacidade_descarga: number | null; capacidade_carga: number | null } | null;
+  const docasOp = (op: Operacao) => patio.docas.filter((d) => docaAtende(d, op)).length;
+  const capacidade = {
+    descarga: Math.min(unidade?.capacidade_descarga ?? docasOp("descarga"), docasOp("descarga")),
+    carga: Math.min(unidade?.capacidade_carga ?? docasOp("carga"), docasOp("carga")),
+  };
+
+  // Horas da linha do tempo: o horário do dia (configurado) mais qualquer hora com agendamento
+  const janela = janelaData as { hora_inicio: string; hora_fim: string } | null;
+  const horas = new Set<number>();
+  if (janela) {
+    const ini = Number(janela.hora_inicio.slice(0, 2));
+    const fim = Number(janela.hora_fim.slice(0, 2)) + (janela.hora_fim.slice(3, 5) === "00" ? 0 : 1);
+    for (let h = ini; h < fim; h++) horas.add(h);
+  }
+  for (const a of agendamentos) horas.add(Number(hora(a.inicio).slice(0, 2)));
+  const linhas = [...horas].sort((x, y) => x - y);
+
+  const livresAgora = patio.docas.filter((d) => patio.situacao.get(d.id)?.tipo === "livre").length;
+  const kpis = [
+    { rotulo: "Agendados", valor: agendamentos.length, classe: "" },
+    { rotulo: "Aguardando aprovação", valor: contar((a) => a.status === "solicitado"), classe: "text-amber-800" },
+    { rotulo: "No pátio", valor: contar((a) => a.status === "chegou"), classe: "text-purple-800" },
+    { rotulo: "Na doca", valor: contar((a) => a.status === "em_doca"), classe: "text-orange-800" },
+    { rotulo: "Aguardando saída", valor: contar((a) => a.status === "liberado"), classe: "text-teal-800" },
+    { rotulo: "Atrasados", valor: contar(atrasado), classe: "text-red-800" },
+    { rotulo: "Concluídos", valor: contar((a) => a.status === "concluido"), classe: "text-green-800" },
+    ...(ehHoje ? [{ rotulo: "Docas livres agora", valor: livresAgora, classe: "text-green-800" }] : []),
+  ];
+
+  return (
+    <main className="flex flex-col gap-6 p-4 sm:p-8">
+      {ehHoje && <AutoAtualizar segundos={30} />}
+      <div className="flex flex-col gap-1">
+        <span className="text-sm text-apagado">{ehHoje ? "Hoje" : "Outro dia"}</span>
+        <h1 className="text-3xl font-bold tracking-tight">{diaLongo(dia)}</h1>
+      </div>
+
+      <AvisoErro mensagem={params.erro ?? (error ? "Não foi possível carregar a agenda." : undefined)} />
+
+      <div className="flex flex-wrap items-start gap-4">
+        <CalendarioMes mes={mes} diaSelecionado={dia} hoje={hoje} contagem={contagem} />
+        <div className="grid min-w-0 flex-[999_1_420px] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+          {kpis.map((k) => (
+            <div key={k.rotulo} className="cartao flex flex-col gap-1 px-4 py-3">
+              <span className="text-sm text-apagado">{k.rotulo}</span>
+              <span className={`font-mono text-3xl font-bold ${k.classe}`}>{k.valor}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {ehHoje && (
+        <section aria-labelledby="docas-agora" className="flex flex-col gap-3">
+          <h2 id="docas-agora" className="border-b-2 border-ink pb-2 text-lg font-semibold">
+            Docas agora
+          </h2>
+          {patio.docas.length === 0 ? (
+            <p className="text-sm text-apagado">Nenhuma doca ativa cadastrada.</p>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
+              {patio.docas.map((d) => (
+                <CartaoDoca key={d.id} doca={d} patio={patio} origem={origem} chama={chama} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {ehHoje && patio.fila.length > 0 && (
+        <section aria-labelledby="fila" className="flex flex-col gap-3">
+          <h2 id="fila" className="border-b-2 border-ink pb-2 text-lg font-semibold">
+            Fila do pátio · {patio.fila.length} {patio.fila.length === 1 ? "caminhão" : "caminhões"}
+          </h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-3">
+            {patio.fila.map(({ agendamento: a, chegada }) => (
+              <article
+                key={a.id}
+                className={`cartao flex min-w-0 flex-col gap-2 border-l-4 p-4 ${a.prioritaria ? "border-l-red-700" : "border-l-purple-600"}`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
+                    <SeloPrioridade prioritaria={a.prioritaria} />
+                  </span>
+                  <span className="text-xs text-apagado">{chegada ? `chegou ${haTempo(chegada)}` : "no pátio"}</span>
+                </div>
+                <span className="text-sm">
+                  {nomeTransportadora(a) ?? "—"} · {a.operacao === "descarga" ? "descarga" : "carga"} · agendado{" "}
+                  {hora(a.inicio)}
+                </span>
+                {chama && a.precisa_liberacao ? (
+                  <LiberarChegada id={a.id} origem={origem} />
+                ) : chama ? (
+                  <ChamarDoca
+                    id={a.id}
+                    origem={origem}
+                    docasLivres={patio.livresPara(a.operacao)}
+                    semDocaTexto={`Nenhuma doca livre para ${a.operacao === "descarga" ? "descarga" : "carregamento"} agora`}
+                  />
+                ) : (
+                  <p className="text-sm font-semibold text-apagado">Aguardando o operador chamar para a doca</p>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {ehHoje && avulsas.length > 0 && (
+        <section aria-labelledby="avulsas" className="flex flex-col gap-3">
+          <h2 id="avulsas" className="border-b-2 border-ink pb-2 text-lg font-semibold">
+            Dentro sem agendamento · {avulsas.length}
+          </h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
+            {avulsas.map((e) => (
+              <article key={e.id} className="cartao flex min-w-0 flex-col gap-1 border-l-4 border-l-purple-600 p-4">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-mono text-lg font-semibold">
+                    {e.placa ?? (e.tipo === "outra_entrega" ? "Entrega" : "—")}
+                  </span>
+                  <span className="text-xs text-apagado">entrou {haTempo(e.entrada_em)}</span>
+                </div>
+                <span className="text-sm">
+                  {e.pessoa_nome}
+                  {e.empresa_origem ? ` · ${e.empresa_origem}` : ""}
+                </span>
+                <span className="text-sm text-apagado">
+                  {e.tipo === "outra_entrega" ? "Outra entrega" : "Veículo sem agendamento"} · para{" "}
+                  <b className="text-ink">{e.setor}</b>
+                </span>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section aria-labelledby="linha-do-tempo" className="flex flex-col gap-3">
+        <h2 id="linha-do-tempo" className="border-b-2 border-ink pb-2 text-lg font-semibold">
+          Agendamentos por horário
+        </h2>
+        {!janela && agendamentos.length === 0 && (
+          <p className="py-4 text-sm text-apagado">Sem horário de agendamento neste dia e nenhum caminhão marcado.</p>
+        )}
+        {linhas.map((h) => {
+          const ini = new Date(`${dia}T${String(h).padStart(2, "0")}:00:00-03:00`).getTime();
+          const fim = ini + 3600_000;
+          const daHora = agendamentos.filter((a) => Number(hora(a.inicio).slice(0, 2)) === h);
+          const ocup = { descarga: pico(agendamentos, "descarga", ini, fim), carga: pico(agendamentos, "carga", ini, fim) };
+          return (
+            <div key={h} className="grid grid-cols-1 gap-3 border-b border-[#ECEEEA] pb-3 sm:grid-cols-[110px_1fr]">
+              <div className="flex flex-row items-baseline gap-3 sm:flex-col sm:gap-1">
+                <span className="font-mono text-lg font-semibold">{String(h).padStart(2, "0")}:00</span>
+                {(["descarga", "carga"] as const)
+                  .filter((op) => capacidade[op] > 0)
+                  .map((op) => {
+                    const cheio = ocup[op] >= capacidade[op];
+                    return (
+                      <span
+                        key={op}
+                        title={`Pico de ${op === "descarga" ? "descargas" : "carregamentos"} ao mesmo tempo nesta hora`}
+                        className={`text-xs ${cheio ? "font-semibold text-red-800" : "text-apagado"}`}
+                      >
+                        {op === "descarga" ? "Desc." : "Carga"} {ocup[op]}/{capacidade[op]}
+                      </span>
+                    );
+                  })}
+              </div>
+              {daHora.length === 0 ? (
+                <p className="self-center text-sm text-apagado">Livre</p>
+              ) : (
+                <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
+                  {daHora.map((a) => (
+                    <Cartao
+                      key={a.id}
+                      a={a}
+                      origem={origem}
+                      agora={agora}
+                      decide={decide}
+                      patio={chama ? patio : null}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </section>
+    </main>
+  );
+}
