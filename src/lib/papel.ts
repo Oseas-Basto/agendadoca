@@ -2,13 +2,15 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 
-export type Papel = "admin" | "planejador" | "operador" | "portaria";
+export type Papel = "admin" | "planejador" | "operador" | "portaria" | "fiscal" | "assistente";
 
 export const NOMES_PAPEL: Record<Papel, string> = {
   admin: "Administrador",
   planejador: "Planejador de materiais",
-  operador: "Operador",
+  operador: "Operador (conferente de cargas)",
   portaria: "Portaria",
+  fiscal: "Fiscal",
+  assistente: "Assistente de recebimento (MIGO)",
 };
 
 /** Papel do usuário logado no armazém (null se não for da equipe). Uma consulta por requisição. */
@@ -37,11 +39,20 @@ export function podeAgendar(papel: Papel | null): boolean {
   return papel === "admin" || papel === "planejador";
 }
 
+/** Telas do recebimento (conferência de documentos e protocolo): quem trabalha nele. */
+export const PAPEIS_RECEBIMENTO: Papel[] = ["admin", "operador", "fiscal", "assistente"];
+
+/** Conferir os documentos da carga antes de chamar para a doca. */
+export function podeConferirDocs(papel: Papel | null): boolean {
+  return papel === "admin" || papel === "operador" || papel === "fiscal";
+}
+
 /** Tela inicial de cada papel. */
 export function inicioDoPapel(papel: Papel | null): string {
   if (!papel) return "/acesso"; // sem empresa, desativado ou fornecedor: fora do painel
   if (papel === "portaria") return "/painel/portaria";
   if (papel === "planejador") return "/painel/agendamentos";
+  if (papel === "fiscal" || papel === "assistente") return "/painel/recebimento";
   return "/painel/agenda";
 }
 

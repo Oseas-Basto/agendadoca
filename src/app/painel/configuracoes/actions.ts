@@ -100,9 +100,14 @@ export async function salvarUnidade(fd: FormData) {
   if (!(espera >= 30 && espera <= 1440)) voltar("erro", "Tempo de alerta de estadia inválido.", "unidade");
   if (!(retencao >= 1 && retencao <= 120)) voltar("erro", "Prazo de guarda inválido.", "unidade");
 
+  const itens = [...new Set(texto(fd, "itens_conferencia", 2000).split(/\r?\n/).map((l) => l.trim().slice(0, 120)).filter(Boolean))];
+  if (itens.length < 1 || itens.length > 15) voltar("erro", "Informe de 1 a 15 itens para a conferência de documentos.", "unidade");
+
   const { error } = await supabase
     .from("unidades")
     .update({
+      conferencia_documental: marcado(fd, "conferencia_documental"),
+      itens_conferencia: itens,
       nome,
       slug_publico: slug,
       antecedencia_min_h: antecedencia,
@@ -281,7 +286,7 @@ export async function excluirBloqueio(fd: FormData) {
 // ---------------------------------------------------------------------
 // Equipe
 // ---------------------------------------------------------------------
-const PAPEIS = ["admin", "planejador", "operador", "portaria"];
+const PAPEIS = ["admin", "planejador", "operador", "fiscal", "assistente", "portaria"];
 
 export async function convidar(fd: FormData) {
   const { supabase, empresaId, usuarioId } = await contexto();

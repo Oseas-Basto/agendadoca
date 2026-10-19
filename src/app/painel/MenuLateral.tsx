@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { Papel } from "@/lib/papel";
 
 const ICONES: Record<string, React.ReactNode> = {
   agenda: (
@@ -48,6 +49,12 @@ const ICONES: Record<string, React.ReactNode> = {
       <path d="M7 15v3M12 10v8M17 6v12" />
     </>
   ),
+  recebimento: (
+    <>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M9 3h6v3H9zM9 13l2 2 4-4" />
+    </>
+  ),
   tv: (
     <>
       <rect x="2" y="4" width="20" height="13" rx="2" />
@@ -68,15 +75,25 @@ const ICONES: Record<string, React.ReactNode> = {
   ),
 };
 
-type Papel = "admin" | "planejador" | "operador" | "portaria";
 type Item = { href: string; nome: string; icone: string; contador?: number };
 
-export function MenuLateral({ pendentes, ocorrencias, papel }: { pendentes: number; ocorrencias: number; papel: Papel }) {
+export function MenuLateral({
+  pendentes,
+  ocorrencias,
+  recebimento,
+  papel,
+}: {
+  pendentes: number;
+  ocorrencias: number;
+  recebimento: number;
+  papel: Papel;
+}) {
   const caminho = usePathname();
   const itens: Item[] = {
     admin: [
       { href: "/painel/agenda", nome: "Agenda do dia", icone: "agenda" },
       { href: "/painel/solicitacoes", nome: "Solicitações", icone: "solicitacoes", contador: pendentes },
+      { href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento },
       { href: "/painel/agendamentos", nome: "Agendamentos", icone: "agendamentos" },
       { href: "/painel/ocorrencias", nome: "Ocorrências", icone: "ocorrencias", contador: ocorrencias },
       { href: "/painel/indicadores", nome: "Indicadores", icone: "indicadores" },
@@ -93,6 +110,7 @@ export function MenuLateral({ pendentes, ocorrencias, papel }: { pendentes: numb
     ],
     operador: [
       { href: "/painel/agenda", nome: "Docas e pátio", icone: "agenda" },
+      { href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento },
       { href: "/painel/ocorrencias", nome: "Ocorrências", icone: "ocorrencias" },
       { href: "/painel/tv", nome: "Painel de TV", icone: "tv" },
     ],
@@ -101,6 +119,8 @@ export function MenuLateral({ pendentes, ocorrencias, papel }: { pendentes: numb
       { href: "/painel/historico", nome: "Histórico", icone: "historico" },
       { href: "/painel/tv", nome: "Painel de TV", icone: "tv" },
     ],
+    fiscal: [{ href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento }],
+    assistente: [{ href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento }],
   }[papel];
 
   return (

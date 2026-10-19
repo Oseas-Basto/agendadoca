@@ -10,7 +10,7 @@ import { SeloPrioridade } from "@/components/SeloPrioridade";
 import { StatusPill } from "@/components/StatusPill";
 import { fazerCheckin, registrarSaidaEntrada } from "@/app/painel/actions";
 import { exigirPapel, podeChamarDoca } from "@/lib/papel";
-import { lerPatio } from "@/lib/patio";
+import { aguardaDocs, lerPatio } from "@/lib/patio";
 import { createClient } from "@/lib/supabase/server";
 import { diaCurto, diaDoISO, hojeISO, hora, limitesDoDia, somarDias } from "@/lib/datas";
 import { nomeTransportadora, SELECT_AGENDAMENTO, type Agendamento, type Status } from "@/lib/tipos";
@@ -304,6 +304,8 @@ export default async function Portaria({ searchParams }: Props) {
                   id={a.id}
                   origem={origem}
                   docasLivres={patio.livresPara(a.operacao)}
+                  aguardaDocs={aguardaDocs(patio, a)}
+                  linkDocs={`/painel/recebimento/${a.id}`}
                   semDocaTexto={`Nenhuma doca livre para ${a.operacao === "descarga" ? "descarga" : "carregamento"} agora`}
                 />
               ) : (

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId } from "react";
 import { useFormStatus } from "react-dom";
 import { chamarParaDoca, trocarDoca } from "@/app/painel/actions";
@@ -24,14 +25,31 @@ export function ChamarDoca({
   docasLivres,
   modo = "chamar",
   semDocaTexto = "Nenhuma doca livre agora",
+  aguardaDocs = false,
+  linkDocs,
 }: {
   id: string;
   origem: string;
   docasLivres: { id: string; nome: string }[];
   modo?: "chamar" | "trocar";
   semDocaTexto?: string;
+  /** Descarga cujos documentos ainda não foram conferidos: não pode ir para a doca. */
+  aguardaDocs?: boolean;
+  linkDocs?: string;
 }) {
   const campoId = useId();
+  if (aguardaDocs && modo === "chamar") {
+    return (
+      <p className="rounded-lg bg-amber-50 px-3 py-2.5 text-sm font-semibold text-amber-900" role="status">
+        Aguardando a conferência dos documentos.{" "}
+        {linkDocs && (
+          <Link href={linkDocs} className="underline">
+            Abrir conferência
+          </Link>
+        )}
+      </p>
+    );
+  }
   if (docasLivres.length === 0) {
     return (
       <p className="rounded-lg bg-chao px-3 py-2.5 text-sm font-semibold text-apagado" role="status">

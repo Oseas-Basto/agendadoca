@@ -111,6 +111,13 @@ export type Agendamento = {
   precisa_liberacao?: boolean;
   /** Carga prioritária (marcada pelo admin ou pelo planejador) */
   prioritaria?: boolean;
+  /** Conferência de documentos da descarga (pendente, ok, pendencia, dispensada) */
+  docs_status?: "pendente" | "ok" | "pendencia" | "dispensada";
+  docs_em?: string | null;
+  chegou_em?: string | null;
+  em_doca_em?: string | null;
+  liberado_em?: string | null;
+  saiu_em?: string | null;
   docas: { nome: string } | null;
   transportadoras: { nome: string; faltas: number } | null;
   tipos_carga: { nome: string } | null;
@@ -120,7 +127,7 @@ export type Agendamento = {
 /** Colunas pedidas ao banco para montar um Agendamento. */
 export const SELECT_AGENDAMENTO =
   "id, codigo, status, inicio, fim, operacao, fornecedor, nota_fiscal, qtd_paletes, placa, " +
-  "motorista_nome, motorista_whatsapp, observacao, criado_em, doca_id, transportadora_nome, precisa_liberacao, prioritaria, criado_por, origem, " +
+  "motorista_nome, motorista_whatsapp, observacao, criado_em, doca_id, transportadora_nome, precisa_liberacao, prioritaria, docs_status, docs_em, chegou_em, em_doca_em, liberado_em, saiu_em, criado_por, origem, " +
   "docas(nome), transportadoras(nome, faltas), tipos_carga(nome), " +
   SELECT_NOTAS;
 

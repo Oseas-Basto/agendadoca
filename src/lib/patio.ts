@@ -1,4 +1,5 @@
 import type { createClient } from "@/lib/supabase/server";
+import { docsLiberados } from "@/lib/recebimento";
 import { docaAtende, SELECT_AGENDAMENTO, type Agendamento, type Doca, type Operacao } from "@/lib/tipos";
 
 export type SituacaoDoca =
@@ -13,7 +14,14 @@ export type Patio = {
   fila: { agendamento: Agendamento; chegada: string | null }[];
   /** Docas que podem receber agora um caminhão dessa operação. */
   livresPara: (operacao: Operacao) => { id: string; nome: string }[];
+  /** A unidade exige conferir os documentos antes de chamar uma descarga para a doca. */
+  exigeDocs: boolean;
 };
+
+/** Descarga que ainda não pode ir para a doca por falta da conferência de documentos. */
+export function aguardaDocs(patio: Pick<Patio, "exigeDocs">, a: Pick<Agendamento, "operacao" | "docs_status">): boolean {
+  return patio.exigeDocs && a.operacao === "descarga" && !docsLiberados(a.docs_status);
+}
 
 type ComEventos = Agendamento & { eventos_agendamento: { tipo: string; ocorrido_em: string }[] | null };
 
@@ -29,7 +37,7 @@ function quando(a: ComEventos, tipo: string): string | null {
 export async function lerPatio(supabase: Awaited<ReturnType<typeof createClient>>): Promise<Patio> {
   const agora = new Date().toISOString();
   // Hoje o painel trabalha com a primeira unidade da empresa (a mesma das Configurações)
-  const { data: unidade } = await supabase.from("unidades").select("id").order("criado_em").limit(1).maybeSingle();
+  const { data: unidade } = await supabase.from("unidades").select("id, conferencia_documental").order("criado_em").limit(1).maybeSingle();
   const unidadeId = (unidade?.id as string | undefined) ?? "00000000-0000-0000-0000-000000000000";
   const [{ data: docasData }, { data: ativosData }, { data: bloqData }] = await Promise.all([
     supabase.from("docas").select("id, nome, operacao, ativa").eq("unidade_id", unidadeId).eq("ativa", true).order("nome"),
@@ -76,7 +84,7 @@ export async function lerPatio(supabase: Awaited<ReturnType<typeof createClient>
       .filter((d) => situacao.get(d.id)?.tipo === "livre" && docaAtende(d, operacao))
       .map((d) => ({ id: d.id, nome: d.nome }));
 
-  return { docas, situacao, fila, livresPara };
+  return { docas, situacao, fila, livresPara, exigeDocs: unidade?.conferencia_documental !== false };
 }
 
 /** "há 25 min", "há 1h10". */

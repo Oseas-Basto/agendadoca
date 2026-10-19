@@ -1,7 +1,7 @@
 import { AvisoErro } from "@/components/AvisoErro";
 import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { FUSO } from "@/lib/datas";
-import { exigirPapel, NOMES_PAPEL } from "@/lib/papel";
+import { exigirPapel, NOMES_PAPEL, type Papel } from "@/lib/papel";
 import { duracaoEstimada, duracaoTexto } from "@/lib/tipos";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -41,11 +41,13 @@ type Unidade = {
   capacidade_carga: number | null;
   aviso_chegada: string | null;
   aviso_chegada_ativo: boolean;
+  conferencia_documental: boolean;
+  itens_conferencia: string[];
 };
 type Doca = { id: string; nome: string; operacao: "recebimento" | "expedicao" | "ambas"; ativa: boolean };
 type Janela = { dia_semana: number; hora_inicio: string; hora_fim: string; intervalo_slot_min: number };
 type Tipo = { id: string; nome: string; duracao_min: number; minutos_por_palete: number; ativo: boolean };
-type Membro = { id: string; nome: string; email: string; papel: "admin" | "planejador" | "operador" | "portaria"; ativo: boolean };
+type Membro = { id: string; nome: string; email: string; papel: Papel; ativo: boolean };
 type Convite = { id: string; email: string; papel: Membro["papel"]; token: string; expira_em: string };
 
 type Bloqueio = { id: string; doca_id: string | null; inicio: string; fim: string; motivo: string | null; docas: { nome: string } | null };
@@ -110,7 +112,7 @@ export default async function Configuracoes({ searchParams }: Props) {
   const { data: unidadeData } = await supabase
     .from("unidades")
     .select(
-      "id, nome, slug_publico, antecedencia_min_h, limite_faltas, aprovacao_automatica, limite_diario_fornecedor, tolerancia_no_show_min, limite_espera_min, foto_obrigatoria, aviso_privacidade, retencao_meses, capacidade_descarga, capacidade_carga, aviso_chegada, aviso_chegada_ativo",
+      "id, nome, slug_publico, antecedencia_min_h, limite_faltas, aprovacao_automatica, limite_diario_fornecedor, tolerancia_no_show_min, limite_espera_min, foto_obrigatoria, aviso_privacidade, retencao_meses, capacidade_descarga, capacidade_carga, aviso_chegada, aviso_chegada_ativo, conferencia_documental, itens_conferencia",
     )
     .order("criado_em")
     .limit(1)
@@ -322,6 +324,30 @@ export default async function Configuracoes({ searchParams }: Props) {
             />
             Aprovar automaticamente todos os pedidos quando o horário estiver livre (recomendado)
           </label>
+          <fieldset className="flex flex-col gap-2 rounded-lg border border-linha p-4 sm:col-span-2">
+            <legend className="px-1 text-sm font-medium">Conferência de documentos no recebimento</legend>
+            <label className="flex min-h-11 items-center gap-3 text-[15px]">
+              <input
+                type="checkbox"
+                name="conferencia_documental"
+                defaultChecked={unidade.conferencia_documental}
+                className="h-5 w-5 accent-marca"
+              />
+              Só chamar a descarga para a doca depois de conferir os documentos
+            </label>
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Itens da conferência (um por linha, até 15)
+              <textarea
+                name="itens_conferencia"
+                rows={5}
+                defaultValue={(unidade.itens_conferencia ?? []).join("\n")}
+                className="campo font-normal"
+              />
+            </label>
+            <span className="text-xs text-apagado">
+              Com problema, o caminhão fica parado no pátio e o planejador e o fiscal recebem o aviso. O administrador pode liberar em urgência.
+            </span>
+          </fieldset>
           <fieldset className="flex flex-col gap-2 rounded-lg border border-linha p-4 sm:col-span-2">
             <legend className="px-1 text-sm font-medium">Aviso junto do código de agendamento</legend>
             <label className="flex min-h-11 items-center gap-3 text-[15px]">
@@ -714,7 +740,7 @@ export default async function Configuracoes({ searchParams }: Props) {
                 <label className="rotulo w-44">
                   Papel
                   <select name="papel" defaultValue={m.papel} disabled={souEu} className="campo">
-                    {(["admin", "planejador", "operador", "portaria"] as const).map((p) => (
+                    {(["admin", "planejador", "operador", "fiscal", "assistente", "portaria"] as const).map((p) => (
                       <option key={p} value={p}>
                         {NOMES_PAPEL[p]}
                       </option>
@@ -774,7 +800,7 @@ export default async function Configuracoes({ searchParams }: Props) {
           <label className="rotulo w-44">
             Papel
             <select name="papel" defaultValue="operador" className="campo">
-              {(["planejador", "operador", "portaria", "admin"] as const).map((p) => (
+              {(["planejador", "operador", "fiscal", "assistente", "portaria", "admin"] as const).map((p) => (
                 <option key={p} value={p}>
                   {NOMES_PAPEL[p]}
                 </option>

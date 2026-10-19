@@ -10,7 +10,7 @@ import { StatusPill } from "@/components/StatusPill";
 import { createClient } from "@/lib/supabase/server";
 import { diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } from "@/lib/datas";
 import { barrarPortaria, podeChamarDoca, podeDecidir } from "@/lib/papel";
-import { haTempo, lerPatio, type Patio } from "@/lib/patio";
+import { aguardaDocs, haTempo, lerPatio, type Patio } from "@/lib/patio";
 import { docaAtende, duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento, type Doca, type Operacao } from "@/lib/tipos";
 import { CalendarioMes, somarMeses, type ContagemDia } from "./CalendarioMes";
 
@@ -92,7 +92,7 @@ function Cartao({
             {a.precisa_liberacao ? (
               <LiberarChegada id={a.id} origem={origem} />
             ) : (
-              <ChamarDoca id={a.id} origem={origem} docasLivres={patio.livresPara(a.operacao)} />
+              <ChamarDoca id={a.id} origem={origem} docasLivres={patio.livresPara(a.operacao)} aguardaDocs={aguardaDocs(patio, a)} linkDocs={`/painel/recebimento/${a.id}`} />
             )}
           </div>
         ) : (
@@ -352,6 +352,8 @@ export default async function Agenda({ searchParams }: Props) {
                     id={a.id}
                     origem={origem}
                     docasLivres={patio.livresPara(a.operacao)}
+                    aguardaDocs={aguardaDocs(patio, a)}
+                    linkDocs={`/painel/recebimento/${a.id}`}
                     semDocaTexto={`Nenhuma doca livre para ${a.operacao === "descarga" ? "descarga" : "carregamento"} agora`}
                   />
                 ) : (

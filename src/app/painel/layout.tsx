@@ -3,13 +3,12 @@ import { redirect } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { hora } from "@/lib/datas";
 import { veiculosEmEstadia } from "@/lib/estadia";
+import type { Papel } from "@/lib/papel";
 import { haTempo } from "@/lib/patio";
 import { createClient } from "@/lib/supabase/server";
 import { duracaoTexto } from "@/lib/tipos";
 import { sair } from "./actions";
 import { MenuLateral } from "./MenuLateral";
-
-type Papel = "admin" | "planejador" | "operador" | "portaria";
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient();
@@ -34,7 +33,8 @@ export default async function PainelLayout({ children }: { children: React.React
 
   const alertaEstadia = papel === "admin" || papel === "operador" || papel === "planejador";
   const veOcorrencias = papel === "admin" || papel === "planejador";
-  const [{ count: pendentes }, { count: semLiberacao }, estadia, { count: ocorrencias }] = await Promise.all([
+  const trabalhaNoRecebimento = papel === "admin" || papel === "operador" || papel === "fiscal" || papel === "assistente";
+  const [{ count: pendentes }, { count: semLiberacao }, estadia, { count: ocorrencias }, { data: resumoRec }] = await Promise.all([
     supabase.from("agendamentos").select("id", { count: "exact", head: true }).eq("status", "solicitado"),
     // Caminhões que fizeram check-in sem o agendamento aprovado: o operador precisa liberar
     supabase
@@ -47,7 +47,22 @@ export default async function PainelLayout({ children }: { children: React.React
     veOcorrencias
       ? supabase.from("ocorrencias").select("id", { count: "exact", head: true }).eq("status", "pendente")
       : Promise.resolve({ count: 0 }),
+    // Quantas cargas esperam ação no recebimento (conferência de documentos, protocolo)
+    trabalhaNoRecebimento || papel === "planejador" ? supabase.rpc("resumo_recebimento") : Promise.resolve({ data: null }),
   ]);
+  const rec = (Array.isArray(resumoRec) ? resumoRec[0] : resumoRec) as
+    | { docs: number; pendencias: number; na_doca: number; pos: number }
+    | null
+    | undefined;
+  // Contador do menu: o que pede ação de cada papel
+  const contadorRecebimento = !rec
+    ? 0
+    : papel === "fiscal"
+      ? rec.pendencias
+      : papel === "assistente"
+        ? rec.pos
+        : rec.docs + rec.pendencias + rec.pos;
+  const pendenciasDocs = rec?.pendencias ?? 0;
   const avisarOperador = (papel === "admin" || papel === "operador") && (semLiberacao ?? 0) > 0;
 
   const empresa = (perfil.empresas as unknown as { nome: string } | null)?.nome;
@@ -70,7 +85,7 @@ export default async function PainelLayout({ children }: { children: React.React
             </button>
           </form>
         </div>
-        <MenuLateral pendentes={pendentes ?? 0} ocorrencias={ocorrencias ?? 0} papel={papel} />
+        <MenuLateral pendentes={pendentes ?? 0} ocorrencias={ocorrencias ?? 0} recebimento={contadorRecebimento} papel={papel} />
         <div className="mt-auto hidden flex-col gap-3 border-t border-[#2A2E32] px-2 pt-4 text-sm text-[#A8AEB4] md:flex">
           <span className="[overflow-wrap:anywhere]">
             {perfil.nome}
@@ -103,6 +118,19 @@ export default async function PainelLayout({ children }: { children: React.React
               {semLiberacao === 1 ? "aguarda" : "aguardam"} sua liberação.
             </span>
             <span className="underline underline-offset-2">Ver e liberar</span>
+          </Link>
+        )}
+        {pendenciasDocs > 0 && (papel === "planejador" || papel === "fiscal") && (
+          <Link
+            href={papel === "planejador" ? "/painel/agendamentos" : "/painel/recebimento"}
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 bg-red-100 px-4 py-3 font-semibold text-red-950 hover:bg-red-200 print:hidden sm:px-8"
+          >
+            <span>
+              📄 {pendenciasDocs} {pendenciasDocs === 1 ? "carga está parada" : "cargas estão paradas"} no pátio por pendência de
+              documentos. {papel === "planejador" ? "Peça o ajuste ao fornecedor ou ao fiscal." : "Ajuste e avise o recebimento."}
+            </span>
+            <span className="underline underline-offset-2">Ver quais</span>
           </Link>
         )}
         {estadia && estadia.lista.length > 0 && (

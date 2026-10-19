@@ -3,6 +3,7 @@ import { AvisoErro } from "@/components/AvisoErro";
 import { BarrasHorizontais, Colunas } from "@/components/Barras";
 import { diaCurto, diaValido, hojeISO, somarDias } from "@/lib/datas";
 import { TIPOS_OCORRENCIA } from "@/lib/ocorrencias";
+import { estatistica, INTERVALOS, lerRecebimentos } from "@/lib/kpis-recebimento";
 import { exigirPapel } from "@/lib/papel";
 import { createClient } from "@/lib/supabase/server";
 import { duracaoTexto } from "@/lib/tipos";
@@ -77,6 +78,8 @@ export default async function Indicadores({ searchParams }: Props) {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("indicadores", { p_de: de, p_ate: ate });
   const d = data as Dados | null;
+  const recebimentos = await lerRecebimentos(supabase, de, ate);
+  const tempos = INTERVALOS.map((i) => ({ ...i, est: estatistica(recebimentos.map((l) => i.calc(l))) }));
   const r = d?.resumo;
   const naoCompareceu = r ? r.no_show : 0;
   const base = r ? r.no_show + r.atendidos : 0;
@@ -93,6 +96,9 @@ export default async function Indicadores({ searchParams }: Props) {
         </div>
         <a href={`/painel/indicadores/csv?de=${de}&ate=${ate}`} className="btn-claro min-h-12">
           Baixar agendamentos (CSV)
+        </a>
+        <a href={`/painel/indicadores/recebimento?de=${de}&ate=${ate}`} className="btn-claro min-h-12">
+          Baixar recebimento (CSV)
         </a>
       </div>
 
@@ -182,6 +188,40 @@ export default async function Indicadores({ searchParams }: Props) {
               </div>
             )}
           </div>
+
+          <section className="flex flex-col gap-2" aria-labelledby="tempos">
+            <h2 id="tempos" className="text-lg font-semibold">
+              Tempos do recebimento · {recebimentos.length} {recebimentos.length === 1 ? "descarga" : "descargas"}
+            </h2>
+            <div className="cartao overflow-x-auto p-0">
+              <table className="w-full min-w-[560px] text-sm">
+                <thead>
+                  <tr className="border-b-2 border-ink text-left">
+                    <th className="px-3 py-2">Etapa</th>
+                    <th className="px-3 py-2 text-right">Cargas</th>
+                    <th className="px-3 py-2 text-right">Média</th>
+                    <th className="px-3 py-2 text-right">Mediana</th>
+                    <th className="px-3 py-2 text-right">9 em 10 até</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tempos.map((t) => (
+                    <tr key={t.id} className="border-b border-linha">
+                      <td className="px-3 py-2">
+                        <span className="font-medium">{t.rotulo}</span>
+                        <span className="block text-xs text-apagado">{t.dica}</span>
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono">{t.est.n}</td>
+                      <td className="px-3 py-2 text-right font-mono">{t.est.media != null ? duracaoTexto(t.est.media) : "—"}</td>
+                      <td className="px-3 py-2 text-right font-mono">{t.est.mediana != null ? duracaoTexto(t.est.mediana) : "—"}</td>
+                      <td className="px-3 py-2 text-right font-mono">{t.est.p90 != null ? duracaoTexto(t.est.p90) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-xs text-apagado">Calculado com os horários carimbados no protocolo de recebimento. Etapas sem registro não entram na conta.</p>
+          </section>
 
           <section className="flex flex-col gap-2">
             <h2 className="text-lg font-semibold">Fornecedores</h2>
