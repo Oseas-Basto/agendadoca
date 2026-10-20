@@ -10,9 +10,12 @@ const config: Config = {
         linha: "#DCDFDA",
         apagado: "#5B6168",
         // Paleta da página inicial
-        cobalto: { DEFAULT: "#2F5BFF", escuro: "#1E43D6", claro: "#EAF0FF" },
-        noite: "#0B1220",
-        bruma: "#F4F6FB",
+        noite: "#29353C",
+        aco: "#44576D",
+        nevoa: "#768A96",
+        gelo: "#AAC7D8",
+        ceu: "#DFEBF6",
+        cinza: "#E6E6E6",
         marca: { DEFAULT: "#C2410C", escuro: "#9A3412", claro: "#FFF7ED" },
       },
       fontFamily: {

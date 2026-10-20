@@ -53,10 +53,10 @@ const QUADRO: { doca: string; tipo: string; reservas: { de: number; ate: number;
 ];
 
 const ESTILO: Record<Situacao, string> = {
-  concluido: "bg-slate-200 text-slate-600",
-  em_doca: "bg-cobalto text-white",
+  concluido: "bg-gelo text-noite",
+  em_doca: "bg-aco text-white",
   chegou: "bg-amber-300 text-amber-950",
-  confirmado: "border border-cobalto/30 bg-cobalto-claro text-cobalto-escuro",
+  confirmado: "border border-gelo bg-ceu text-aco",
 };
 const LEGENDA: [Situacao, string][] = [
   ["confirmado", "Agendado"],
@@ -108,12 +108,12 @@ const RECURSOS: { titulo: string; texto: string }[] = [
 
 function Quadro() {
   return (
-    <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_30px_80px_-40px_rgba(11,18,32,0.35)]">
+    <figure className="overflow-hidden rounded-2xl border border-gelo bg-white shadow-[0_30px_80px_-40px_rgba(11,18,32,0.35)]">
       <div className="overflow-x-auto">
         <div className="min-w-[760px] p-4 sm:p-6">
           <div className="grid grid-cols-[110px_1fr] items-end gap-x-3 pb-2">
             <span className="text-sm font-semibold text-noite">Hoje</span>
-            <div className="relative h-5 font-mono text-xs text-slate-500">
+            <div className="relative h-5 font-mono text-xs text-aco">
               {horas.map((h) => (
                 <span key={h} className="absolute -translate-x-1/2" style={{ left: `${pct(h)}%` }}>
                   {String(h).padStart(2, "0")}h
@@ -127,11 +127,11 @@ function Quadro() {
               <div key={linha.doca} className="contents">
                 <div className="flex flex-col justify-center">
                   <span className="text-sm font-semibold text-noite">{linha.doca}</span>
-                  <span className="text-xs text-slate-500">{linha.tipo}</span>
+                  <span className="text-xs text-aco">{linha.tipo}</span>
                 </div>
-                <div className="relative h-14 rounded-lg bg-bruma">
+                <div className="relative h-14 rounded-lg bg-cinza">
                   {horas.slice(1, -1).map((h) => (
-                    <span key={h} className="absolute inset-y-0 w-px bg-slate-200" style={{ left: `${pct(h)}%` }} />
+                    <span key={h} className="absolute inset-y-0 w-px bg-white/70" style={{ left: `${pct(h)}%` }} />
                   ))}
                   {linha.reservas.map((r, i) => (
                     <div
@@ -159,7 +159,7 @@ function Quadro() {
           </div>
         </div>
       </div>
-      <figcaption className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-bruma px-4 py-3 text-xs text-slate-600 sm:px-6">
+      <figcaption className="flex flex-wrap items-center justify-between gap-3 border-t border-gelo bg-ceu px-4 py-3 text-xs text-aco sm:px-6">
         <span>Exemplo ilustrativo do quadro de docas da unidade.</span>
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {LEGENDA.map(([s, nome]) => (
@@ -176,10 +176,10 @@ function Quadro() {
 
 export default function Inicio() {
   return (
-    <div className="bg-bruma text-noite">
+    <div className="bg-ceu text-noite">
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5" aria-label="AgendaDoca, página inicial">
-          <Logo classe="bg-cobalto" />
+          <Logo classe="bg-aco" />
           <span className="font-display text-xl font-bold tracking-tight">AgendaDoca</span>
         </Link>
         <nav aria-label="Principal" className="flex items-center gap-2 sm:gap-3">
@@ -206,20 +206,20 @@ export default function Inicio() {
           <h1 className="max-w-3xl font-display text-[2.6rem] font-extrabold leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl">
             Caminhão com hora marcada, doca sem fila.
           </h1>
-          <p className="mt-6 max-w-xl text-lg leading-relaxed text-slate-600">
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-aco">
             Fornecedores agendam por um link. O armazém aprova, a portaria registra a chegada e o recebimento confere os documentos antes de
             chamar o caminhão para a doca.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link
               href="/cadastro"
-              className="inline-flex min-h-12 items-center rounded-lg bg-cobalto px-6 font-semibold text-white hover:bg-cobalto-escuro"
+              className="inline-flex min-h-12 items-center rounded-lg bg-aco px-6 font-semibold text-white hover:bg-noite"
             >
               Criar conta grátis
             </Link>
             <Link
               href="/agendar/cd-principal"
-              className="inline-flex min-h-12 items-center rounded-lg border border-slate-300 bg-white px-6 font-semibold hover:bg-bruma"
+              className="inline-flex min-h-12 items-center rounded-lg border border-gelo bg-white px-6 font-semibold hover:bg-ceu"
             >
               Ver o link do fornecedor
             </Link>
@@ -235,16 +235,16 @@ export default function Inicio() {
             <h2 className="max-w-2xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
               Da reserva ao pallet armazenado
             </h2>
-            <p className="mt-4 max-w-xl text-lg text-slate-600">
+            <p className="mt-4 max-w-xl text-lg text-aco">
               Cada passo tem um responsável e fica registrado com a hora. Quem chega depois enxerga o que já foi feito.
             </p>
             <ol className="mt-12 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
               {ETAPAS.map(([titulo, texto], i) => (
                 <li key={titulo} className="flex gap-4 border-t-2 border-noite pt-4">
-                  <span className="font-mono text-sm font-semibold text-cobalto">{i + 1}</span>
+                  <span className="font-mono text-sm font-semibold text-aco">{i + 1}</span>
                   <div>
                     <h3 className="font-display text-lg font-bold leading-snug">{titulo}</h3>
-                    <p className="mt-1.5 text-[15px] leading-relaxed text-slate-600">{texto}</p>
+                    <p className="mt-1.5 text-[15px] leading-relaxed text-aco">{texto}</p>
                   </div>
                 </li>
               ))}
@@ -258,15 +258,15 @@ export default function Inicio() {
               <h2 className="font-display text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
                 O que a operação deixa de fazer à mão
               </h2>
-              <p className="mt-4 max-w-md text-lg text-slate-600">
+              <p className="mt-4 max-w-md text-lg text-aco">
                 Check-in em planilha, aviso por mensagem e KPI digitado depois do turno viram registro automático.
               </p>
             </div>
-            <dl className="divide-y divide-slate-300 border-y border-slate-300">
+            <dl className="divide-y divide-gelo border-y border-gelo">
               {RECURSOS.map((r) => (
                 <div key={r.titulo} className="grid gap-1 py-5 sm:grid-cols-[1fr_1.4fr] sm:gap-8">
                   <dt className="font-display text-lg font-bold leading-snug">{r.titulo}</dt>
-                  <dd className="text-[15px] leading-relaxed text-slate-600">{r.texto}</dd>
+                  <dd className="text-[15px] leading-relaxed text-aco">{r.texto}</dd>
                 </div>
               ))}
             </dl>
@@ -279,20 +279,20 @@ export default function Inicio() {
               <h2 className="max-w-xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
                 Comece com uma unidade e um link.
               </h2>
-              <p className="mt-4 max-w-lg text-lg text-slate-300">
+              <p className="mt-4 max-w-lg text-lg text-gelo">
                 Cadastre as docas e os horários, mande o link aos fornecedores e acompanhe o dia pelo painel.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <Link
                 href="/cadastro"
-                className="inline-flex min-h-12 items-center rounded-lg bg-cobalto px-6 font-semibold text-white hover:bg-[#4A70FF]"
+                className="inline-flex min-h-12 items-center rounded-lg bg-ceu px-6 font-semibold text-noite hover:bg-white"
               >
                 Criar conta grátis
               </Link>
               <Link
                 href="/painel"
-                className="inline-flex min-h-12 items-center rounded-lg border border-white/30 px-6 font-semibold hover:bg-white/10"
+                className="inline-flex min-h-12 items-center rounded-lg border border-gelo/50 px-6 font-semibold hover:bg-white/10"
               >
                 Entrar no painel
               </Link>
@@ -301,7 +301,7 @@ export default function Inicio() {
         </section>
       </main>
 
-      <footer className="bg-noite text-sm text-slate-400">
+      <footer className="bg-noite text-sm text-gelo">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-6 sm:px-8">
           <span>AgendaDoca</span>
           <Link href="/agendar/cd-principal" className="hover:text-white">
