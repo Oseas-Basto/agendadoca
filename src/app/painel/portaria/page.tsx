@@ -117,7 +117,7 @@ function CartaoEntrada({ e, origem }: { e: Entrada; origem: string }) {
         <form action={registrarSaidaEntrada}>
           <input type="hidden" name="id" value={e.id} />
           <input type="hidden" name="origem" value={origem} />
-          <BotaoEnviar classe="btn min-h-12 w-full border border-[#C9CDC7] bg-white text-base text-ink" pendente="Registrando…">
+          <BotaoEnviar classe="btn min-h-12 w-full border border-[#BCC9D4] bg-white text-base text-ink" pendente="Registrando…">
             Checkout (saída)
           </BotaoEnviar>
         </form>
@@ -316,7 +316,7 @@ export default async function Portaria({ searchParams }: Props) {
             {a.status === "em_doca" && (
               <>
                 {a.docas?.nome && (
-                  <p className="rounded-lg bg-orange-100 px-4 py-3 text-lg text-orange-950">
+                  <p className="rounded-lg bg-ceu px-4 py-3 text-lg text-noite">
                     Vá para a <b>{a.docas.nome}</b>
                   </p>
                 )}
@@ -325,7 +325,7 @@ export default async function Portaria({ searchParams }: Props) {
                   status="concluido"
                   rotulo="Checkout (saída)"
                   origem={origem}
-                  classe="btn min-h-12 w-full border border-[#C9CDC7] bg-white text-base text-ink"
+                  classe="btn min-h-12 w-full border border-[#BCC9D4] bg-white text-base text-ink"
                 />
               </>
             )}

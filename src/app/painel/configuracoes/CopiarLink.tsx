@@ -28,7 +28,7 @@ export function CopiarLink({ slug }: { slug: string }) {
         <button type="button" onClick={copiar} className="btn-marca">
           {copiado ? "Copiado!" : "Copiar link"}
         </button>
-        <a href={`/agendar/${slug}`} target="_blank" rel="noreferrer" className="btn border border-[#3A3F45] text-chao hover:bg-[#1F2225]">
+        <a href={`/agendar/${slug}`} target="_blank" rel="noreferrer" className="btn border border-[#3E4C55] text-chao hover:bg-[#222D33]">
           Abrir
         </a>
       </div>

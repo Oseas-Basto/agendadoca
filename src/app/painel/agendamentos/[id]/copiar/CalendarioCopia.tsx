@@ -162,7 +162,7 @@ export function CalendarioCopia({ agendamentoId, diaOriginal }: { agendamentoId:
                   marcado
                     ? "bg-marca text-white"
                     : livre
-                      ? "border border-[#C9CDC7] bg-white hover:border-marca"
+                      ? "border border-[#BCC9D4] bg-white hover:border-marca"
                       : original
                         ? "border-2 border-ink bg-chao text-ink"
                         : "bg-chao text-[#B4B9BE]"

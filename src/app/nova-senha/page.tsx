@@ -58,7 +58,7 @@ export default function NovaSenha() {
         {temSessao === false ? (
           <div className="cartao flex flex-col gap-3 p-6">
             <h1 className="text-2xl font-bold">Link expirado</h1>
-            <p className="text-[#3A3F45]">
+            <p className="text-[#3E4C55]">
               O link de nova senha expirou, já foi usado ou foi aberto em outro navegador. Peça outro e abra o link no mesmo
               aparelho em que pediu.
             </p>

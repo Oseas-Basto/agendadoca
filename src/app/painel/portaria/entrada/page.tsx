@@ -48,7 +48,7 @@ export default async function NovaEntrada({ searchParams }: Props) {
             {TIPOS.map(([valor, titulo, dica], i) => (
               <label
                 key={valor}
-                className="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-[#C9CDC7] bg-white px-4 py-3 has-[:checked]:border-2 has-[:checked]:border-marca has-[:checked]:bg-marca-claro"
+                className="flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border border-[#BCC9D4] bg-white px-4 py-3 has-[:checked]:border-2 has-[:checked]:border-marca has-[:checked]:bg-marca-claro"
               >
                 <input type="radio" name="tipo" value={valor} defaultChecked={i === 0} className="h-5 w-5 accent-marca" />
                 <span className="flex flex-col">

@@ -79,7 +79,7 @@ export function CalendarioMes({ mes, diaSelecionado, hoje, contagem }: Props) {
           const passado = dia < hoje;
 
           let estilo = "text-ink hover:bg-chao";
-          if (c?.total) estilo = "bg-orange-100 text-orange-950 hover:bg-orange-200 font-semibold";
+          if (c?.total) estilo = "bg-ceu text-noite hover:bg-gelo/50 font-semibold";
           if (selecionado) estilo = "bg-ink text-white font-semibold";
 
           const descricao = [
@@ -104,7 +104,7 @@ export function CalendarioMes({ mes, diaSelecionado, hoje, contagem }: Props) {
             >
               <span>{Number(dia.slice(8))}</span>
               {c?.total ? (
-                <span className={`mt-0.5 font-mono text-[10px] ${selecionado ? "text-orange-200" : "text-marca-escuro"}`}>
+                <span className={`mt-0.5 font-mono text-[10px] ${selecionado ? "text-gelo" : "text-marca-escuro"}`}>
                   {c.total}
                 </span>
               ) : null}
@@ -118,7 +118,7 @@ export function CalendarioMes({ mes, diaSelecionado, hoje, contagem }: Props) {
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-apagado">
         <span className="flex items-center gap-1.5">
-          <span aria-hidden="true" className="h-3 w-3 rounded bg-orange-100" /> com agendamento
+          <span aria-hidden="true" className="h-3 w-3 rounded bg-ceu" /> com agendamento
         </span>
         <span className="flex items-center gap-1.5">
           <span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" /> aguardando aprovação

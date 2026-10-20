@@ -19,7 +19,7 @@ export function NavPortal({ slug }: { slug: string }) {
           href={i.href}
           aria-current={i.ativo ? "page" : undefined}
           className={`flex min-h-11 shrink-0 items-center rounded-lg px-3 text-sm font-semibold ${
-            i.ativo ? "bg-[#2A2E32] text-white" : "text-[#D4D8DC] hover:bg-[#1F2225]"
+            i.ativo ? "bg-[#34434B] text-white" : "text-[#D4D8DC] hover:bg-[#222D33]"
           }`}
         >
           {i.nome}

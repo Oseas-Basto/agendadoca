@@ -22,7 +22,7 @@
     @apply btn border border-linha bg-white text-ink hover:bg-chao;
   }
   .campo {
-    @apply min-h-12 w-full rounded-lg border border-[#C9CDC7] bg-white px-3 text-base text-ink placeholder:text-[#8A9096] focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/30;
+    @apply min-h-12 w-full rounded-lg border border-[#BCC9D4] bg-white px-3 text-base text-ink placeholder:text-[#8A9096] focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/30;
   }
   .rotulo {
     @apply flex flex-col gap-1.5 text-sm font-medium;

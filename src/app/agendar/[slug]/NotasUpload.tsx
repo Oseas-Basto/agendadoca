@@ -135,7 +135,7 @@ export function NotasUpload({ empresaId, fornecedorId, itens, onChange }: Props)
           receber(e.dataTransfer.files);
         }}
         className={`flex min-h-24 flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-5 text-center ${
-          arrastando ? "border-marca bg-marca-claro" : "border-[#C9CDC7] bg-white hover:border-marca"
+          arrastando ? "border-marca bg-marca-claro" : "border-[#BCC9D4] bg-white hover:border-marca"
         }`}
       >
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-marca">
@@ -198,7 +198,7 @@ export function NotasUpload({ empresaId, fornecedorId, itens, onChange }: Props)
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
               <div className="col-span-2">
                 <dt className="sr-only">Emitente</dt>
-                <dd className="truncate text-[#3A3F45]">
+                <dd className="truncate text-[#3E4C55]">
                   {i.dados.emitente_nome ?? "—"} · {formatarDoc(i.dados.emitente_cnpj)}
                 </dd>
               </div>

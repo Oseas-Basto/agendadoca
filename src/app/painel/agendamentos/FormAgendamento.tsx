@@ -144,7 +144,7 @@ export function FormAgendamento({ fornecedores, tipos, atual }: Props) {
                 aria-pressed={operacao === v}
                 onClick={() => setOperacao(v)}
                 className={`min-h-12 rounded-xl font-semibold ${
-                  operacao === v ? "border-2 border-marca bg-marca-claro" : "border border-[#C9CDC7] bg-white"
+                  operacao === v ? "border-2 border-marca bg-marca-claro" : "border border-[#BCC9D4] bg-white"
                 }`}
               >
                 {n}
@@ -164,7 +164,7 @@ export function FormAgendamento({ fornecedores, tipos, atual }: Props) {
               aria-pressed={tipoId === t.id}
               onClick={() => setTipoId(t.id)}
               className={`min-h-12 rounded-xl px-3 font-semibold ${
-                tipoId === t.id ? "border-2 border-marca bg-marca-claro" : "border border-[#C9CDC7] bg-white"
+                tipoId === t.id ? "border-2 border-marca bg-marca-claro" : "border border-[#BCC9D4] bg-white"
               }`}
             >
               {t.nome}
@@ -192,7 +192,7 @@ export function FormAgendamento({ fornecedores, tipos, atual }: Props) {
         </label>
       </div>
       {duracao !== null && (
-        <p className="text-sm text-[#3A3F45]">
+        <p className="text-sm text-[#3E4C55]">
           Tempo estimado: <b>{duracaoTexto(duracao)}</b>
         </p>
       )}
@@ -214,7 +214,7 @@ export function FormAgendamento({ fornecedores, tipos, atual }: Props) {
                 aria-pressed={inicio === h.inicio}
                 onClick={() => setInicio(h.inicio)}
                 className={`min-h-12 rounded-lg font-mono font-semibold ${
-                  inicio === h.inicio ? "bg-marca text-white" : "border border-[#C9CDC7] bg-white"
+                  inicio === h.inicio ? "bg-marca text-white" : "border border-[#BCC9D4] bg-white"
                 }`}
               >
                 {hora(h.inicio)}
@@ -237,7 +237,7 @@ export function FormAgendamento({ fornecedores, tipos, atual }: Props) {
 
       <label
         className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border p-3 ${
-          prioritaria ? "border-2 border-red-700 bg-red-50" : "border-[#C9CDC7] bg-white"
+          prioritaria ? "border-2 border-red-700 bg-red-50" : "border-[#BCC9D4] bg-white"
         }`}
       >
         <input

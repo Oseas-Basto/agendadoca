@@ -44,7 +44,7 @@ export default async function Transportadoras({ params, searchParams }: Props) {
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Transportadoras e motoristas</h1>
-        <p className="text-[#3A3F45]">
+        <p className="text-[#3E4C55]">
           Só a sua empresa vê esta lista. Na hora de agendar, é só escolher e digitar a placa.
         </p>
       </div>

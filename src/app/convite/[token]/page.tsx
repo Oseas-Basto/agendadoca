@@ -64,13 +64,13 @@ export default async function PaginaConvite({ params }: Props) {
                 <>
                   <span className="text-sm text-apagado">Acesso para agendar entregas em</span>
                   <h1 className="text-2xl font-bold">{convite.empresa}</h1>
-                  <span className="text-sm text-[#3A3F45]">Como fornecedor: {convite.fornecedor}</span>
+                  <span className="text-sm text-[#3E4C55]">Como fornecedor: {convite.fornecedor}</span>
                 </>
               ) : (
                 <>
                   <span className="text-sm text-apagado">Convite para a equipe de</span>
                   <h1 className="text-2xl font-bold">{convite.empresa}</h1>
-                  <span className="text-sm text-[#3A3F45]">{PAPEIS[convite.papel]}</span>
+                  <span className="text-sm text-[#3E4C55]">{PAPEIS[convite.papel]}</span>
                 </>
               )}
             </div>

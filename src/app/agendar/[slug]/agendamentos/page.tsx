@@ -45,7 +45,7 @@ function Cartao({ a, slug, aviso }: { a: Item; slug: string; aviso?: string | nu
       <div className="text-lg font-semibold">
         {diaCurto(diaDoISO(a.inicio))} · {hora(a.inicio)}–{hora(a.fim)}
       </div>
-      <div className="text-sm text-[#3A3F45]">
+      <div className="text-sm text-[#3E4C55]">
         {a.operacao === "descarga" ? "Entrega" : "Retirada"}
         {a.tipos_carga?.nome ? ` · ${a.tipos_carga.nome}` : ""}
         {a.nota_fiscal ? ` · NF ${a.nota_fiscal}` : ""}
@@ -56,9 +56,9 @@ function Cartao({ a, slug, aviso }: { a: Item; slug: string; aviso?: string | nu
       {editavel && faltam.length > 0 && (
         <p className="text-sm font-semibold text-amber-900">Falta informar: {faltam.join(", ")}</p>
       )}
-      {editavel && aviso && <p className="text-sm font-semibold text-[#3A3F45]">⏱ {aviso}</p>}
+      {editavel && aviso && <p className="text-sm font-semibold text-[#3E4C55]">⏱ {aviso}</p>}
       {a.status === "em_doca" && a.docas?.nome && (
-        <p className="rounded-lg bg-orange-100 px-3 py-2 text-sm text-orange-950">
+        <p className="rounded-lg bg-ceu px-3 py-2 text-sm text-noite">
           Caminhão chamado: <b>{a.docas.nome}</b>
         </p>
       )}

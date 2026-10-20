@@ -210,9 +210,9 @@ export default async function Configuracoes({ searchParams }: Props) {
       {/* ------------------------------------------------------------ */}
       <Secao id="unidade" titulo="Link e regras" descricao="O endereço que as transportadoras usam para agendar e as regras do link.">
         <div className="flex flex-col gap-2 rounded-xl bg-ink p-5 text-chao">
-          <span className="text-xs font-semibold uppercase tracking-wider text-orange-300">Link público de agendamento</span>
+          <span className="text-xs font-semibold uppercase tracking-wider text-gelo">Link público de agendamento</span>
           <CopiarLink slug={unidade.slug_publico} />
-          <span className="text-sm text-[#A8AEB4]">
+          <span className="text-sm text-[#B6C4CE]">
             Envie aos fornecedores. Eles entram com a conta criada pelo convite (em Fornecedores).
           </span>
         </div>

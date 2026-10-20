@@ -19,7 +19,7 @@ export default async function Entrar({ params }: Props) {
         <h1 className="text-2xl font-bold">
           {conta.tipo === "equipe" ? "Você entrou com a conta do armazém" : "Sua conta é de outro armazém"}
         </h1>
-        <p className="text-[#3A3F45]">
+        <p className="text-[#3E4C55]">
           {conta.tipo === "equipe"
             ? "Este link é para fornecedores. Para gerenciar os agendamentos, use o painel."
             : "Este link é de outro armazém. Saia e crie uma conta para ele, ou volte para o seu portal."}

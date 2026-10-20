@@ -101,7 +101,7 @@ export function RemarcarCancelar({ slug, agendamentoId, inicio, qtdPaletes, apro
     return (
       <div className="cartao flex flex-col gap-3 border-red-200 p-5">
         <p className="font-semibold">Cancelar este agendamento?</p>
-        <p className="text-sm text-[#3A3F45]">O horário fica livre para outros fornecedores. Não dá para desfazer.</p>
+        <p className="text-sm text-[#3E4C55]">O horário fica livre para outros fornecedores. Não dá para desfazer.</p>
         {erro && (
           <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">
             {erro}
@@ -162,7 +162,7 @@ export function RemarcarCancelar({ slug, agendamentoId, inicio, qtdPaletes, apro
                 aria-pressed={escolhido === h.inicio}
                 onClick={() => setEscolhido(h.inicio)}
                 className={`min-h-12 rounded-lg font-mono font-semibold ${
-                  escolhido === h.inicio ? "bg-marca text-white" : "border border-[#C9CDC7] bg-white"
+                  escolhido === h.inicio ? "bg-marca text-white" : "border border-[#BCC9D4] bg-white"
                 }`}
               >
                 {hora(h.inicio)}

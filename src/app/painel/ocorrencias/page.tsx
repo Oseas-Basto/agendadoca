@@ -80,7 +80,7 @@ export default async function Ocorrencias({ searchParams }: Props) {
                     {o.agendamentos?.codigo ? ` · ${o.agendamentos.codigo}` : ""}
                   </span>
                   <span className="font-semibold">{o.fornecedor ?? "Fornecedor a definir"}</span>
-                  <span className="text-sm text-[#3A3F45]">
+                  <span className="text-sm text-[#3E4C55]">
                     {o.ocorrencia_itens.length} {o.ocorrencia_itens.length === 1 ? "item" : "itens"}
                     {tipos.length ? ` · ${tipos.join(", ").replace(/_/g, " ")}` : ""}
                     {o.nota_fiscal ? ` · NF ${o.nota_fiscal}` : ""}

@@ -137,7 +137,7 @@ export const STATUS_INFO: Record<Status, { rotulo: string; classe: string }> = {
   recusado: { rotulo: "Recusado", classe: "bg-gray-200 text-gray-700" },
   cancelado: { rotulo: "Cancelado", classe: "bg-gray-200 text-gray-700" },
   chegou: { rotulo: "No pátio", classe: "bg-purple-100 text-purple-900" },
-  em_doca: { rotulo: "Na doca", classe: "bg-orange-100 text-orange-900" },
+  em_doca: { rotulo: "Na doca", classe: "bg-aco text-white" },
   liberado: { rotulo: "Doca liberada · aguardando saída", classe: "bg-teal-100 text-teal-900" },
   concluido: { rotulo: "Concluído", classe: "bg-green-100 text-green-900" },
   no_show: { rotulo: "Não compareceu", classe: "bg-gray-200 text-gray-700" },

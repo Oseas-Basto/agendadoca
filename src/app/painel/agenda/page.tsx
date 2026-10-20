@@ -65,7 +65,7 @@ function Cartao({
         </span>
       </div>
       <div className="font-semibold">{nomeTransportadora(a) ?? "Transportadora a informar"}</div>
-      <div className="text-sm text-[#3A3F45]">
+      <div className="text-sm text-[#3E4C55]">
         {a.operacao === "descarga" ? "Descarga" : "Carga"}
         {a.fornecedor ? ` · ${a.fornecedor}` : ""}
         {a.qtd_paletes != null ? ` · ${a.qtd_paletes} paletes` : ""}
@@ -134,7 +134,7 @@ function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; 
       <article className="cartao flex min-w-0 flex-col gap-2 border-l-4 border-l-marca p-4">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="font-semibold">{doca.nome}</h3>
-          <span className="text-xs font-semibold text-orange-800">Ocupada</span>
+          <span className="text-xs font-semibold text-aco">Ocupada</span>
         </div>
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
@@ -277,7 +277,7 @@ export default async function Agenda({ searchParams }: Props) {
     { rotulo: "Agendados", valor: agendamentos.length, classe: "" },
     { rotulo: "Aguardando aprovação", valor: contar((a) => a.status === "solicitado"), classe: "text-amber-800" },
     { rotulo: "No pátio", valor: contar((a) => a.status === "chegou"), classe: "text-purple-800" },
-    { rotulo: "Na doca", valor: contar((a) => a.status === "em_doca"), classe: "text-orange-800" },
+    { rotulo: "Na doca", valor: contar((a) => a.status === "em_doca"), classe: "text-aco" },
     { rotulo: "Aguardando saída", valor: contar((a) => a.status === "liberado"), classe: "text-teal-800" },
     { rotulo: "Atrasados", valor: contar(atrasado), classe: "text-red-800" },
     { rotulo: "Concluídos", valor: contar((a) => a.status === "concluido"), classe: "text-green-800" },

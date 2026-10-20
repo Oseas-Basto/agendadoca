@@ -58,7 +58,7 @@ export default async function Completar({ params }: Props) {
         <h1 className="text-2xl font-bold">
           {diaCurto(diaDoISO(a.inicio))} · {hora(a.inicio)}–{hora(a.fim)}
         </h1>
-        <span className="text-sm text-[#3A3F45]">
+        <span className="text-sm text-[#3E4C55]">
           {a.operacao === "descarga" ? "Entrega" : "Retirada"}
           {a.tipos_carga?.nome ? ` · ${a.tipos_carga.nome}` : ""}
           {a.qtd_paletes != null ? ` · ${a.qtd_paletes} paletes` : ""}

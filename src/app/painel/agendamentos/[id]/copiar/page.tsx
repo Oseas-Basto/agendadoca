@@ -39,7 +39,7 @@ export default async function CopiarAgendamento({ params }: Props) {
       <div className="flex flex-col gap-1">
         <span className="font-mono text-sm text-apagado">{a.codigo}</span>
         <h1 className="text-3xl font-bold tracking-tight">Copiar para outros dias</h1>
-        <p className="text-sm text-[#3A3F45]">
+        <p className="text-sm text-[#3E4C55]">
           <b>{a.fornecedor ?? "—"}</b> · {a.operacao === "descarga" ? "Entrega" : "Retirada"}
           {a.tipos_carga?.nome ? ` · ${a.tipos_carga.nome}` : ""}
           {a.qtd_paletes != null ? ` · ${a.qtd_paletes} paletes` : ""} · sempre às <b>{hora(a.inicio)}</b> (original em{" "}

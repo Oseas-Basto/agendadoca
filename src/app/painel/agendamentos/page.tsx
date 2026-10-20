@@ -97,7 +97,7 @@ export default async function Agendamentos({ searchParams }: Props) {
                     {meu ? " · criado por você" : a.origem === "link" ? " · pedido do fornecedor" : " · criado pelo armazém"}
                   </span>
                   <span className="font-semibold">{a.fornecedor ?? "—"}</span>
-                  <span className="text-sm text-[#3A3F45]">
+                  <span className="text-sm text-[#3E4C55]">
                     {a.operacao === "descarga" ? "Entrega" : "Retirada"}
                     {a.tipos_carga?.nome ? ` · ${a.tipos_carga.nome}` : ""}
                     {a.qtd_paletes != null ? ` · ${a.qtd_paletes} paletes` : ""}

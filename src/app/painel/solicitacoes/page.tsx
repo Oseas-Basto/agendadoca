@@ -33,7 +33,7 @@ export default async function Solicitacoes({ searchParams }: Props) {
       </div>
 
       {!decide && pedidos.length > 0 && (
-        <p className="rounded-lg bg-chao px-4 py-3 text-sm text-[#3A3F45]">
+        <p className="rounded-lg bg-chao px-4 py-3 text-sm text-[#3E4C55]">
           Você pode consultar as solicitações. Quem aprova ou recusa é o administrador.
         </p>
       )}
@@ -54,7 +54,7 @@ export default async function Solicitacoes({ searchParams }: Props) {
                   {p.codigo} · enviado {haQuanto(p.criado_em)}
                 </span>
                 <h2 className="text-2xl font-bold tracking-tight">{p.transportadoras?.nome ?? p.transportadora_nome ?? "Transportadora a informar"}</h2>
-                <span className="text-[15px] text-[#3A3F45]">
+                <span className="text-[15px] text-[#3E4C55]">
                   {p.operacao === "descarga" ? "Descarga" : "Carga"}
                   {p.fornecedor ? ` · ${p.fornecedor}` : ""}
                 </span>
@@ -99,7 +99,7 @@ export default async function Solicitacoes({ searchParams }: Props) {
               />
               <details className="group">
                 <summary className="btn-claro inline-flex cursor-pointer list-none">Recusar…</summary>
-                <form action={recusar} className="mt-3 flex flex-col gap-3 rounded-xl border border-orange-200 bg-marca-claro p-4">
+                <form action={recusar} className="mt-3 flex flex-col gap-3 rounded-xl border border-gelo bg-marca-claro p-4">
                   <input type="hidden" name="id" value={p.id} />
                   <input type="hidden" name="origem" value={ORIGEM} />
                   <label className="rotulo">

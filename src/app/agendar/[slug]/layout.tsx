@@ -29,7 +29,7 @@ export default async function PortalLayout({ children, params }: Props) {
               <Logo tamanho={30} />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-base font-bold">{unidade.nome}</span>
-                <span className="truncate text-xs text-[#A8AEB4]">
+                <span className="truncate text-xs text-[#B6C4CE]">
                   {fornecedor ? conta.fornecedor_nome : "Agendamento de carga e descarga"}
                 </span>
               </div>

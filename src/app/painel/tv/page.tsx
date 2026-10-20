@@ -50,7 +50,7 @@ export default async function PainelTV() {
       </div>
 
       <section aria-labelledby="tv-chamados" className="flex flex-col gap-3">
-        <h2 id="tv-chamados" className="text-xl font-semibold uppercase tracking-widest text-orange-300">
+        <h2 id="tv-chamados" className="text-xl font-semibold uppercase tracking-widest text-gelo">
           Dirija-se à doca
         </h2>
         {chamados.length === 0 ? (
@@ -61,7 +61,7 @@ export default async function PainelTV() {
               <div
                 key={a.id}
                 className={`flex items-center justify-between gap-4 rounded-2xl px-6 py-5 ${
-                  i === 0 ? "bg-orange-500 text-black" : "bg-white/10"
+                  i === 0 ? "bg-gelo text-black" : "bg-white/10"
                 }`}
               >
                 <div className="flex min-w-0 flex-col">

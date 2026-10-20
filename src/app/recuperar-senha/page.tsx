@@ -38,7 +38,7 @@ export default function RecuperarSenha() {
         {enviado ? (
           <div className="cartao flex flex-col gap-3 p-6" role="status">
             <h1 className="text-2xl font-bold">Confira seu e-mail</h1>
-            <p className="text-[#3A3F45]">
+            <p className="text-[#3E4C55]">
               Se existir uma conta com <b>{email.trim()}</b>, enviamos um link para criar uma nova senha. Ele vale por pouco
               tempo; confira também a caixa de spam.
             </p>

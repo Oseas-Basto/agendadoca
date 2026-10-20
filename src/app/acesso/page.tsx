@@ -79,7 +79,7 @@ function TelaSemAcesso({ titulo, email, children }: { titulo: string; email?: st
         <span className="text-lg font-bold">AgendaDoca</span>
       </div>
       <h1 className="text-2xl font-bold">{titulo}</h1>
-      <div className="flex flex-col text-[#3A3F45]">{children}</div>
+      <div className="flex flex-col text-[#3E4C55]">{children}</div>
       <form action={sair} className="mt-2 flex flex-wrap items-center gap-3 text-sm text-apagado">
         {email && <span>Logado como {email}</span>}
         <button className="btn-claro">Sair</button>

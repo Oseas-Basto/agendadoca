@@ -82,7 +82,7 @@ export default async function OcorrenciaDetalhe({ params, searchParams }: Props)
             {o.codigo} · aberta {quando(o.criado_em)}
           </span>
           <h1 className="text-3xl font-bold tracking-tight">{o.fornecedor ?? "Ocorrência"}</h1>
-          <span className="text-sm text-[#3A3F45]">
+          <span className="text-sm text-[#3E4C55]">
             {o.agendamentos ? `Agendamento ${o.agendamentos.codigo}` : "Sem agendamento"}
             {o.agendamentos?.placa ? ` · placa ${o.agendamentos.placa}` : ""}
             {o.agendamentos?.chegou_em ? ` · chegou ${quando(o.agendamentos.chegou_em)}` : ""}
@@ -232,7 +232,7 @@ export default async function OcorrenciaDetalhe({ params, searchParams }: Props)
                 ) : (
                   <span className="flex aspect-square items-center justify-center rounded-lg bg-chao text-xs text-apagado">indisponível</span>
                 )}
-                {f.legenda && <figcaption className="text-xs text-[#3A3F45]">{f.legenda}</figcaption>}
+                {f.legenda && <figcaption className="text-xs text-[#3E4C55]">{f.legenda}</figcaption>}
                 {editavel && (
                   <form action={removerFoto}>
                     <input type="hidden" name="id" value={f.id} />

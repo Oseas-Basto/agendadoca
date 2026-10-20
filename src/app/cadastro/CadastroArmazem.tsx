@@ -131,7 +131,7 @@ export function CadastroArmazem({ emailLogado }: { emailLogado: string | null })
     return (
       <div className="cartao flex flex-col gap-3 p-6" role="status">
         <h1 className="text-2xl font-bold">Confirme seu e-mail</h1>
-        <p className="text-[#3A3F45]">{aviso}</p>
+        <p className="text-[#3E4C55]">{aviso}</p>
       </div>
     );
   }

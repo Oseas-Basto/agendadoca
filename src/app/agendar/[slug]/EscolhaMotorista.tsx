@@ -201,7 +201,7 @@ export function EscolhaMotorista({ slug, empresaId, fornecedorId, valor, onChang
                 + Cadastrar outra transportadora
               </button>
             ) : (
-              <fieldset className="flex flex-col gap-3 rounded-xl border border-orange-200 bg-marca-claro p-4">
+              <fieldset className="flex flex-col gap-3 rounded-xl border border-gelo bg-marca-claro p-4">
                 <legend className="px-1 text-sm font-semibold">
                   {transportadoras.length === 0 ? "Cadastre sua primeira transportadora" : "Cadastrar transportadora"}
                 </legend>
@@ -271,7 +271,7 @@ export function EscolhaMotorista({ slug, empresaId, fornecedorId, valor, onChang
                   + Cadastrar outro motorista
                 </button>
               ) : (
-                <fieldset className="flex flex-col gap-3 rounded-xl border border-orange-200 bg-marca-claro p-4">
+                <fieldset className="flex flex-col gap-3 rounded-xl border border-gelo bg-marca-claro p-4">
                   <legend className="px-1 text-sm font-semibold">Cadastrar motorista da {transpEscolhida.nome}</legend>
                   <label className="rotulo">
                     Nome do motorista

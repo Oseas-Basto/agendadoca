@@ -5,10 +5,10 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: "#15171A",
-        chao: "#F3F4F1",
-        linha: "#DCDFDA",
-        apagado: "#5B6168",
+        ink: "#29353C",
+        chao: "#EDF3F9",
+        linha: "#D3DCE4",
+        apagado: "#52606C",
         // Paleta da página inicial
         noite: "#29353C",
         aco: "#44576D",
@@ -16,7 +16,7 @@ const config: Config = {
         gelo: "#AAC7D8",
         ceu: "#DFEBF6",
         cinza: "#E6E6E6",
-        marca: { DEFAULT: "#C2410C", escuro: "#9A3412", claro: "#FFF7ED" },
+        marca: { DEFAULT: "#44576D", escuro: "#29353C", claro: "#DFEBF6" },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],

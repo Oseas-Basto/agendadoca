@@ -88,7 +88,7 @@ export function AceitarConvite({ token, emailConvite, emailLogado, nomeLogado }:
     return (
       <div className="cartao flex flex-col gap-2 p-6" role="status">
         <h2 className="text-xl font-bold">Confirme seu e-mail</h2>
-        <p className="text-[#3A3F45]">{aviso}</p>
+        <p className="text-[#3E4C55]">{aviso}</p>
       </div>
     );
   }

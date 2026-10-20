@@ -40,7 +40,7 @@ export function EntrarOuCadastrar({ slug, unidadeNome, completar, emailLogado }:
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4 px-4 py-10">
         <h1 className="text-2xl font-bold">Sua conta não tem acesso a {unidadeNome}</h1>
-        <p className="text-[#3A3F45]">
+        <p className="text-[#3E4C55]">
           Você entrou como <b>{emailLogado}</b>, mas esse e-mail não está ligado a um fornecedor deste armazém. O acesso é
           liberado pelo administrador do armazém: peça a ele um convite para o seu e-mail.
         </p>
@@ -55,7 +55,7 @@ export function EntrarOuCadastrar({ slug, unidadeNome, completar, emailLogado }:
     <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-5 px-4 py-8">
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-bold">Agende sua entrega em {unidadeNome}</h1>
-        <p className="text-[#3A3F45]">
+        <p className="text-[#3E4C55]">
           Entre com a conta do seu fornecedor. Ainda não tem acesso? Peça ao administrador do armazém um convite para o seu
           e-mail.
         </p>
