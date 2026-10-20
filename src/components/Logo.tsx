@@ -1,7 +1,7 @@
-export function Logo({ tamanho = 32 }: { tamanho?: number }) {
+export function Logo({ tamanho = 32, classe = "bg-marca" }: { tamanho?: number; classe?: string }) {
   return (
     <span
-      className="inline-flex items-center justify-center rounded-lg bg-marca"
+      className={`inline-flex items-center justify-center rounded-lg ${classe}`}
       style={{ width: tamanho, height: tamanho }}
     >
       <svg
