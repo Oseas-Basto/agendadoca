@@ -292,7 +292,13 @@ export default async function Agenda({ searchParams }: Props) {
         <h1 className="text-3xl font-bold tracking-tight">{diaLongo(dia)}</h1>
       </div>
 
-      <AvisoErro mensagem={params.erro ?? (error ? "Não foi possível carregar a agenda." : undefined)} />
+      {params.erro || error ? (
+        <AvisoErro mensagem={params.erro ?? "Não foi possível carregar a agenda."} />
+      ) : agendamentos.length === 0 ? (
+        <p role="status" className="rounded-lg bg-chao px-4 py-3 text-sm text-apagado">
+          Sem agendamentos para a data selecionada.
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-start gap-4">
         <CalendarioMes mes={mes} diaSelecionado={dia} hoje={hoje} contagem={contagem} />
@@ -397,9 +403,6 @@ export default async function Agenda({ searchParams }: Props) {
         <h2 id="linha-do-tempo" className="border-b-2 border-ink pb-2 text-lg font-semibold">
           Agendamentos por horário
         </h2>
-        {!janela && agendamentos.length === 0 && (
-          <p className="py-4 text-sm text-apagado">Sem horário de agendamento neste dia e nenhum caminhão marcado.</p>
-        )}
         {linhas.map((h) => {
           const ini = new Date(`${dia}T${String(h).padStart(2, "0")}:00:00-03:00`).getTime();
           const fim = ini + 3600_000;
