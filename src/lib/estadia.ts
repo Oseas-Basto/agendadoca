@@ -29,7 +29,7 @@ export async function veiculosEmEstadia(
   const [{ data: ags }, { data: ents }] = await Promise.all([
     supabase
       .from("agendamentos")
-      .select("id, placa, fornecedor, transportadora_nome, chegou_em, transportadoras(nome)")
+      .select("id, placa, fornecedor, transportadora_nome, chegou_em, transportadoras!agendamentos_transportadora_id_fkey(nome)")
       .eq("unidade_id", unidade.id)
       .in("status", ["chegou", "em_doca", "liberado"])
       .lt("chegou_em", corte)

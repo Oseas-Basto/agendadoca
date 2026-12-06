@@ -88,7 +88,7 @@ export default async function MeusAgendamentos({ params }: Props) {
     .from("agendamentos")
     .select(
       "id, codigo, status, inicio, fim, operacao, placa, motorista_nome, nota_fiscal, motivo_recusa, " +
-        "docas(nome), transportadoras(nome), tipos_carga(nome), " +
+        "docas(nome), transportadoras!agendamentos_transportadora_id_fkey(nome), tipos_carga(nome), " +
         SELECT_NOTAS,
     )
     .order("inicio", { ascending: false })
