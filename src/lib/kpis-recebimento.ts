@@ -51,7 +51,7 @@ export async function lerRecebimentos(
   const { data } = await supabase
     .from("agendamentos")
     .select(
-      "id, codigo, status, fornecedor, transportadora_nome, placa, qtd_paletes, chegou_em, docs_status, docs_em, em_doca_em, liberado_em, saiu_em, transportadoras(nome), docas(nome)",
+      "id, codigo, status, fornecedor, transportadora_nome, placa, qtd_paletes, chegou_em, docs_status, docs_em, em_doca_em, liberado_em, saiu_em, transportadoras!agendamentos_transportadora_id_fkey(nome), docas(nome)",
     )
     .eq("operacao", "descarga")
     .not("chegou_em", "is", null)

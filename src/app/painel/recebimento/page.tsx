@@ -125,7 +125,7 @@ export default async function Recebimento({ searchParams }: Props) {
   const { data, error } = await supabase
     .from("agendamentos")
     .select(
-      "id, codigo, status, placa, motorista_nome, fornecedor, transportadora_nome, qtd_paletes, prioritaria, precisa_liberacao, chegou_em, em_doca_em, docs_status, docs_em, transportadoras(nome), docas(nome), notas_fiscais(numero)",
+      "id, codigo, status, placa, motorista_nome, fornecedor, transportadora_nome, qtd_paletes, prioritaria, precisa_liberacao, chegou_em, em_doca_em, docs_status, docs_em, transportadoras!agendamentos_transportadora_id_fkey(nome), docas(nome), notas_fiscais(numero)",
     )
     .eq("operacao", "descarga")
     .in("status", ["chegou", "em_doca", "liberado", "concluido"])

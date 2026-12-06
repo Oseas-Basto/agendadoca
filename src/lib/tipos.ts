@@ -128,7 +128,7 @@ export type Agendamento = {
 export const SELECT_AGENDAMENTO =
   "id, codigo, status, inicio, fim, operacao, fornecedor, nota_fiscal, qtd_paletes, placa, " +
   "motorista_nome, motorista_whatsapp, observacao, criado_em, doca_id, transportadora_nome, precisa_liberacao, prioritaria, docs_status, docs_em, chegou_em, em_doca_em, liberado_em, saiu_em, criado_por, origem, " +
-  "docas(nome), transportadoras(nome, faltas), tipos_carga(nome), " +
+  "docas(nome), transportadoras!agendamentos_transportadora_id_fkey(nome, faltas), tipos_carga(nome), " +
   SELECT_NOTAS;
 
 export const STATUS_INFO: Record<Status, { rotulo: string; classe: string }> = {

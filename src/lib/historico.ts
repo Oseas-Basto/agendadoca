@@ -41,7 +41,7 @@ export async function lerHistorico(
       : supabase
           .from("agendamentos")
           .select(
-            "id, codigo, operacao, placa, motorista_nome, fornecedor, transportadora_nome, chegou_em, saiu_em, foto_motorista, status, docas(nome), transportadoras(nome)",
+            "id, codigo, operacao, placa, motorista_nome, fornecedor, transportadora_nome, chegou_em, saiu_em, foto_motorista, status, docas(nome), transportadoras!agendamentos_transportadora_id_fkey(nome)",
           )
           .gte("chegou_em", ini)
           .lt("chegou_em", fim)
