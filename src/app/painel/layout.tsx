@@ -19,12 +19,14 @@ export default async function PainelLayout({ children }: { children: React.React
 
   const { data: perfil } = await supabase
     .from("usuarios")
-    .select("nome, papel, empresas(nome)")
+    .select("nome, papel, ativo, empresas(nome)")
     .eq("id", user.id)
     .maybeSingle();
 
-  // Sem acesso ao painel (sem empresa, desativado, fornecedor): a página /acesso explica e resolve
-  if (!perfil) redirect("/acesso");
+  // Sem acesso ao painel (sem empresa, desativado, fornecedor): a página /acesso explica e resolve.
+  // Barreira central do painel: nenhuma página /painel/* depende de lembrar de
+  // checar papel/ativo — quem não é da equipe ativa cai aqui, antes de qualquer tela.
+  if (!perfil || !perfil.ativo) redirect("/acesso");
   const papel = perfil.papel as Papel;
 
   // Rotina automática (não comparecimento, pedidos vencidos, estadia). O banco roda no máximo a cada 5 min
