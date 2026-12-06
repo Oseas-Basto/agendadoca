@@ -109,27 +109,32 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
       return;
     }
     setEnviando(true);
-    const { data, error } = await supabase.rpc("solicitar_agendamento", {
-      p_slug: slug,
-      p_operacao: operacao,
-      p_tipo_carga_id: tipoId,
-      p_inicio: inicio,
-      p_transportadora_id: escolha.transportadoraId,
-      p_motorista_id: escolha.motoristaId,
-      p_placa: placaLimpa(placa) || null,
-      p_qtd_paletes: qtdPaletes,
-      p_notas: notasParaEnvio(notas),
-    });
-    setEnviando(false);
-    if (error) {
-      // As mensagens do banco já são para o usuário final ("Horário indisponível...").
-      setErro(error.message);
-      if (/horário/i.test(error.message)) setEtapa(2);
-      else if (/palete/i.test(error.message)) setEtapa(1);
-      return;
+    try {
+      const { data, error } = await supabase.rpc("solicitar_agendamento", {
+        p_slug: slug,
+        p_operacao: operacao,
+        p_tipo_carga_id: tipoId,
+        p_inicio: inicio,
+        p_transportadora_id: escolha.transportadoraId,
+        p_motorista_id: escolha.motoristaId,
+        p_placa: placaLimpa(placa) || null,
+        p_qtd_paletes: qtdPaletes,
+        p_notas: notasParaEnvio(notas),
+      });
+      if (error) {
+        // As mensagens do banco já são para o usuário final ("Horário indisponível...").
+        setErro(error.message);
+        if (/horário/i.test(error.message)) setEtapa(2);
+        else if (/palete/i.test(error.message)) setEtapa(1);
+        return;
+      }
+      if (escolha.transportadoraId) salvarMemoria(slug, fornecedorId, escolha);
+      setCodigo(data as string);
+    } catch (e) {
+      setErro(e instanceof Error && e.message ? e.message : "Não foi possível concluir. Tente de novo.");
+    } finally {
+      setEnviando(false);
     }
-    if (escolha.transportadoraId) salvarMemoria(slug, fornecedorId, escolha);
-    setCodigo(data as string);
   }
 
   function recomecar() {

@@ -85,29 +85,34 @@ export function FormAgendamento({ fornecedores, tipos, atual }: Props) {
     if (!inicio) return setErro("Escolha um horário.");
 
     setEnviando(true);
-    const { data, error } = atual
-      ? await supabase.rpc("editar_agendamento_interno", {
-          p_agendamento: atual.id,
-          p_inicio: inicio,
-          p_tipo_carga_id: tipoId,
-          p_qtd_paletes: qtd,
-          p_observacao: observacao,
-          p_prioritaria: prioritaria,
-        })
-      : await supabase.rpc("criar_agendamento_interno", {
-          p_fornecedor_id: fornecedorId,
-          p_operacao: operacao,
-          p_tipo_carga_id: tipoId,
-          p_inicio: inicio,
-          p_qtd_paletes: qtd,
-          p_observacao: observacao,
-          p_prioritaria: prioritaria,
-        });
-    setEnviando(false);
-    if (error) return setErro(error.message);
-    const msg = atual ? "Agendamento alterado." : `Agendamento ${data as string} criado e confirmado.`;
-    router.push(`/painel/agendamentos?ok=${encodeURIComponent(msg)}`);
-    router.refresh();
+    try {
+      const { data, error } = atual
+        ? await supabase.rpc("editar_agendamento_interno", {
+            p_agendamento: atual.id,
+            p_inicio: inicio,
+            p_tipo_carga_id: tipoId,
+            p_qtd_paletes: qtd,
+            p_observacao: observacao,
+            p_prioritaria: prioritaria,
+          })
+        : await supabase.rpc("criar_agendamento_interno", {
+            p_fornecedor_id: fornecedorId,
+            p_operacao: operacao,
+            p_tipo_carga_id: tipoId,
+            p_inicio: inicio,
+            p_qtd_paletes: qtd,
+            p_observacao: observacao,
+            p_prioritaria: prioritaria,
+          });
+      if (error) return setErro(error.message);
+      const msg = atual ? "Agendamento alterado." : `Agendamento ${data as string} criado e confirmado.`;
+      router.push(`/painel/agendamentos?ok=${encodeURIComponent(msg)}`);
+      router.refresh();
+    } catch (e) {
+      setErro(e instanceof Error && e.message ? e.message : "Não foi possível concluir. Tente de novo.");
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
