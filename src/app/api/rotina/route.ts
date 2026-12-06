@@ -9,10 +9,11 @@ import { SUPABASE_URL } from "@/lib/supabase/env";
  * Precisa de SUPABASE_SERVICE_ROLE_KEY e CRON_SECRET nas variáveis de ambiente do servidor (nunca no navegador).
  */
 export async function GET(req: NextRequest) {
-  const segredo = process.env.CRON_SECRET;
+  const segredo = process.env.CRON_SECRET?.trim();
   const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!segredo || !chave) return NextResponse.json({ erro: "Rotina não configurada." }, { status: 501 });
-  if (req.headers.get("authorization") !== `Bearer ${segredo}`) {
+  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+  if (token !== segredo) {
     return NextResponse.json({ erro: "Não autorizado." }, { status: 401 });
   }
 
