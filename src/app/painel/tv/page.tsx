@@ -3,6 +3,7 @@ import { TelaCheia } from "@/components/TelaCheia";
 import { hora } from "@/lib/datas";
 import { exigirPapel } from "@/lib/papel";
 import { haTempo, lerPatio } from "@/lib/patio";
+import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
 import { createClient } from "@/lib/supabase/server";
 import { nomeTransportadora, SELECT_AGENDAMENTO, type Agendamento } from "@/lib/tipos";
 
@@ -16,7 +17,7 @@ export default async function PainelTV() {
   await exigirPapel(["admin", "operador", "portaria"]);
   const supabase = await createClient();
   const agora = new Date();
-  const [patio, { data: proximosData }] = await Promise.all([
+  const [patio, { data: proximosData }, { data: unidade }] = await Promise.all([
     lerPatio(supabase),
     supabase
       .from("agendamentos")
@@ -26,7 +27,10 @@ export default async function PainelTV() {
       .lt("inicio", new Date(agora.getTime() + 3 * 3600000).toISOString())
       .order("inicio")
       .limit(8),
+    supabase.from("unidades").select("limite_espera_min").order("criado_em").limit(1).maybeSingle(),
   ]);
+  // Limite de espera no pátio (Lei 11.442/2007, art. 11 §5º: 5 h); padrão 300 min.
+  const limiteMin = (unidade?.limite_espera_min as number | undefined) ?? 300;
   const proximos = (proximosData ?? []) as unknown as Agendamento[];
 
   // Chamados: quem está na doca, do chamado mais recente para o mais antigo
@@ -57,23 +61,36 @@ export default async function PainelTV() {
           <p className="text-2xl text-white/50">Nenhum veículo chamado agora.</p>
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {chamados.map(({ doca, a, desde }, i) => (
-              <div
-                key={a.id}
-                className={`flex items-center justify-between gap-4 rounded-2xl px-6 py-5 ${
-                  i === 0 ? "bg-gelo text-black" : "bg-white/10"
-                }`}
-              >
-                <div className="flex min-w-0 flex-col">
-                  <span className="font-mono text-5xl font-bold tracking-wider sm:text-6xl">{a.placa ?? "—"}</span>
-                  <span className={`truncate text-lg ${i === 0 ? "text-black/70" : "text-white/60"}`}>
-                    {nomeTransportadora(a) ?? a.fornecedor ?? ""}
-                    {desde ? ` · chamado ${haTempo(desde)}` : ""}
-                  </span>
+            {chamados.map(({ doca, a, desde }, i) => {
+              const estadia = a.chegou_em ? tempoRestanteEstadia(a.chegou_em, limiteMin, agora.getTime()) : null;
+              const critico = estadia !== null && estadia.restanteMin <= 60;
+              return (
+                <div
+                  key={a.id}
+                  className={`flex items-center justify-between gap-4 rounded-2xl px-6 py-5 ${
+                    i === 0 ? "bg-gelo text-black" : "bg-white/10"
+                  }`}
+                >
+                  <div className="flex min-w-0 flex-col">
+                    <span className="font-mono text-5xl font-bold tracking-wider sm:text-6xl">{a.placa ?? "—"}</span>
+                    <span className={`truncate text-lg ${i === 0 ? "text-black/70" : "text-white/60"}`}>
+                      {nomeTransportadora(a) ?? a.fornecedor ?? ""}
+                      {desde ? ` · chamado ${haTempo(desde)}` : ""}
+                    </span>
+                    {critico && (
+                      <span
+                        className={`mt-2 w-fit rounded-full px-3 py-1 text-base font-bold ${
+                          estadia?.excedido ? "bg-red-600 text-white" : "bg-amber-400 text-black"
+                        }`}
+                      >
+                        ◷ Estadia · {textoTempoEstadia(a.chegou_em, limiteMin, agora.getTime())}
+                      </span>
+                    )}
+                  </div>
+                  <span className="shrink-0 text-right text-4xl font-bold sm:text-5xl">→ {doca}</span>
                 </div>
-                <span className="shrink-0 text-right text-4xl font-bold sm:text-5xl">→ {doca}</span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -87,16 +104,31 @@ export default async function PainelTV() {
             <p className="text-xl text-white/50">Ninguém aguardando.</p>
           ) : (
             <ol className="flex flex-col gap-2">
-              {patio.fila.slice(0, 10).map(({ agendamento: a, chegada }, i) => (
-                <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-5 py-3 text-2xl">
-                  <span className="flex items-center gap-3">
-                    <span className="w-8 text-white/40">{i + 1}º</span>
-                    <span className="font-mono font-bold">{a.placa ?? "—"}</span>
-                    {a.prioritaria && <span className="rounded-full bg-red-600 px-3 py-0.5 text-base font-bold">Prioridade</span>}
-                  </span>
-                  <span className="text-lg text-white/60">{chegada ? haTempo(chegada) : ""}</span>
-                </li>
-              ))}
+              {patio.fila.slice(0, 10).map(({ agendamento: a, chegada }, i) => {
+                const estadia = a.chegou_em
+                  ? tempoRestanteEstadia(a.chegou_em, limiteMin, agora.getTime())
+                  : null;
+                const critico = estadia !== null && estadia.restanteMin <= 60;
+                return (
+                  <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-5 py-3 text-2xl">
+                    <span className="flex items-center gap-3">
+                      <span className="w-8 text-white/40">{i + 1}º</span>
+                      <span className="font-mono font-bold">{a.placa ?? "—"}</span>
+                      {a.prioritaria && <span className="rounded-full bg-red-600 px-3 py-0.5 text-base font-bold">Prioridade</span>}
+                      {critico && (
+                        <span
+                          className={`rounded-full px-3 py-0.5 text-base font-bold ${
+                            estadia?.excedido ? "bg-red-600 text-white" : "bg-amber-400 text-black"
+                          }`}
+                        >
+                          ◷ {textoTempoEstadia(a.chegou_em, limiteMin, agora.getTime())}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-lg text-white/60">{chegada ? haTempo(chegada) : ""}</span>
+                  </li>
+                );
+              })}
             </ol>
           )}
         </section>

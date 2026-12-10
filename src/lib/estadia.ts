@@ -76,3 +76,46 @@ export async function veiculosEmEstadia(
 
   return { limiteMin, lista };
 }
+
+/** Tempo que falta (ou que passou) do limite de espera desde a chegada. */
+export type TempoEstadia = {
+  /** Minutos restantes até o limite (negativo quando excedido). */
+  restanteMin: number;
+  excedido: boolean;
+  /** Fração do limite já consumida, de 0 a 1. */
+  proporcao: number;
+};
+
+export function tempoRestanteEstadia(
+  chegouEm: string | null | undefined,
+  limiteMin: number,
+  agora = Date.now(),
+): TempoEstadia {
+  if (!chegouEm) return { restanteMin: limiteMin, excedido: false, proporcao: 0 };
+  const decorridoMin = (agora - new Date(chegouEm).getTime()) / 60000;
+  const restanteMin = Math.floor(limiteMin - decorridoMin);
+  return {
+    restanteMin,
+    excedido: restanteMin < 0,
+    proporcao: Math.min(1, Math.max(0, decorridoMin / limiteMin)),
+  };
+}
+
+/** "4h12", "23 min" — duração em minutos num formato curto. */
+function duracaoCurta(min: number): string {
+  const m = Math.max(0, Math.round(min));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  const resto = m % 60;
+  return resto ? `${h}h${String(resto).padStart(2, "0")}` : `${h}h`;
+}
+
+/** "4h12 restantes" ou "excedido há 23 min". */
+export function textoTempoEstadia(
+  chegouEm: string | null | undefined,
+  limiteMin: number,
+  agora = Date.now(),
+): string {
+  const { restanteMin, excedido } = tempoRestanteEstadia(chegouEm, limiteMin, agora);
+  return excedido ? `excedido há ${duracaoCurta(-restanteMin)}` : `${duracaoCurta(restanteMin)} restantes`;
+}
