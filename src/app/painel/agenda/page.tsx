@@ -11,6 +11,7 @@ import { createClient } from "@/lib/supabase/server";
 import { diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } from "@/lib/datas";
 import { barrarPortaria, podeChamarDoca, podeDecidir } from "@/lib/papel";
 import { aguardaDocs, haTempo, lerPatio, type Patio } from "@/lib/patio";
+import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
 import { docaAtende, duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento, type Doca, type Operacao } from "@/lib/tipos";
 import { CalendarioMes, somarMeses, type ContagemDia } from "./CalendarioMes";
 
@@ -38,14 +39,27 @@ function Cartao({
   agora,
   decide,
   patio,
+  limiteMin,
 }: {
   a: Agendamento;
   origem: string;
   agora: number;
   decide: boolean;
   patio: Patio | null;
+  limiteMin: number;
 }) {
   const atrasado = a.status === "confirmado" && new Date(a.inicio).getTime() < agora;
+  const estadia =
+    (a.status === "chegou" || a.status === "em_doca") && a.chegou_em
+      ? tempoRestanteEstadia(a.chegou_em, limiteMin, agora)
+      : null;
+  const seloEstadia = estadia
+    ? estadia.excedido
+      ? "bg-red-100 text-red-900"
+      : estadia.restanteMin <= 60
+        ? "bg-amber-100 text-amber-950"
+        : "bg-green-100 text-green-900"
+    : "";
   const passo = PROXIMO_PASSO[a.status];
   const encerrado = a.status === "concluido" || a.status === "no_show";
   const minutos = Math.round((new Date(a.fim).getTime() - new Date(a.inicio).getTime()) / 60000);
@@ -80,6 +94,11 @@ function Cartao({
             <span className="font-semibold text-ink"> · {a.docas.nome}</span>
           ) : null}
         </div>
+      )}
+      {estadia && (
+        <span className={`inline-flex w-fit items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${seloEstadia}`}>
+          ◷ Estadia · {textoTempoEstadia(a.chegou_em, limiteMin, agora)}
+        </span>
       )}
       {a.status === "solicitado" && decide && (
         <Link href="/painel/solicitacoes" className="btn-claro mt-1 w-full">
@@ -216,7 +235,7 @@ export default async function Agenda({ searchParams }: Props) {
       .lt("inicio", `${somarMeses(mes, 1)}-01T00:00:00-03:00`)
       .not("status", "in", "(recusado,cancelado)")
       .limit(5000),
-    supabase.from("unidades").select("capacidade_descarga, capacidade_carga").order("criado_em").limit(1).maybeSingle(),
+    supabase.from("unidades").select("capacidade_descarga, capacidade_carga, limite_espera_min").order("criado_em").limit(1).maybeSingle(),
     supabase.from("janelas_unidade").select("hora_inicio, hora_fim").eq("dia_semana", diaSemana).limit(1).maybeSingle(),
     lerPatio(supabase),
   ]);
@@ -254,7 +273,9 @@ export default async function Agenda({ searchParams }: Props) {
   const contar = (f: (a: Agendamento) => boolean) => agendamentos.filter(f).length;
 
   // Capacidade por operação: configurada pelo admin, nunca acima do nº de docas ativas que atendem
-  const unidade = unidadeData as { capacidade_descarga: number | null; capacidade_carga: number | null } | null;
+  const unidade = unidadeData as { capacidade_descarga: number | null; capacidade_carga: number | null; limite_espera_min: number | null } | null;
+  // Limite de espera no pátio (Lei 11.442/2007, art. 11 §5º: 5 h); padrão 300 min.
+  const limiteMin = unidade?.limite_espera_min ?? 300;
   const docasOp = (op: Operacao) => patio.docas.filter((d) => docaAtende(d, op)).length;
   const capacidade = {
     descarga: Math.min(unidade?.capacidade_descarga ?? docasOp("descarga"), docasOp("descarga")),
@@ -439,6 +460,7 @@ export default async function Agenda({ searchParams }: Props) {
                       agora={agora}
                       decide={decide}
                       patio={chama ? patio : null}
+                      limiteMin={limiteMin}
                     />
                   ))}
                 </div>

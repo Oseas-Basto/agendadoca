@@ -11,6 +11,7 @@ import { StatusPill } from "@/components/StatusPill";
 import { fazerCheckin, registrarSaidaEntrada } from "@/app/painel/actions";
 import { exigirPapel, podeChamarDoca } from "@/lib/papel";
 import { aguardaDocs, lerPatio } from "@/lib/patio";
+import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
 import { createClient } from "@/lib/supabase/server";
 import { diaCurto, diaDoISO, hojeISO, hora, limitesDoDia, somarDias } from "@/lib/datas";
 import { nomeTransportadora, SELECT_AGENDAMENTO, type Agendamento, type Status } from "@/lib/tipos";
@@ -150,27 +151,38 @@ export default async function Portaria({ searchParams }: Props) {
       .from("agendamentos")
       .select(SELECT_AGENDAMENTO)
       .in("status", ["solicitado", "confirmado", "chegou", "em_doca", "liberado", "concluido"])
-      .or(`and(inicio.gte.${ontemUtc},inicio.lt.${depoisUtc}),status.in.(chegou,em_doca,liberado)`)
+      .or(`and(inicio.gte.${ontemUtc},inicio.lt.${depoisUtc}),status.in.(chegou,em_doca,liberado),and(status.eq.concluido,saiu_em.gte.${ontemUtc},saiu_em.lt.${depoisUtc})`)
       .order("inicio"),
-    // Entradas de hoje e qualquer uma que ainda não saiu
+    // Entradas de hoje, saídas de hoje e qualquer uma que ainda não saiu
     supabase
       .from("entradas")
       .select("id, tipo, placa, pessoa_nome, empresa_origem, nota_fiscal, observacao, entrada_em, saida_em, setor")
-      .or(`saida_em.is.null,entrada_em.gte.${deUtc}`)
+      .or(`saida_em.is.null,entrada_em.gte.${deUtc},and(saida_em.gte.${deUtc},saida_em.lt.${ateUtc})`)
       .order("entrada_em", { ascending: false })
       .limit(300),
     supabase.from("usuarios").select("empresa_id").eq("id", user?.id ?? "").maybeSingle(),
-    supabase.from("unidades").select("foto_obrigatoria").order("criado_em").limit(1).maybeSingle(),
+    supabase.from("unidades").select("foto_obrigatoria, limite_espera_min").order("criado_em").limit(1).maybeSingle(),
   ]);
   const foto: Foto = {
     empresaId: (perfil?.empresa_id as string | undefined) ?? "",
     obrigatoria: (unidade?.foto_obrigatoria as boolean | undefined) ?? true,
   };
+  // Limite de espera no pátio (Lei 11.442/2007, art. 11 §5º: 5 h); padrão 300 min.
+  const limiteMin = (unidade?.limite_espera_min as number | undefined) ?? 300;
 
   const doDia = (iso: string) => iso >= deUtc && iso < ateUtc;
   // Sem busca: esperados e saídas são os de hoje. Com busca: de ontem a amanhã.
+  // Concluídos contam pelo dia da saída real (saiu_em), não pela data agendada:
+  // um caminhão agendado para amanhã que saiu hoje aparece em "Saíram" hoje.
   const todos = ((data ?? []) as unknown as Agendamento[]).filter(
-    (a) => ["chegou", "em_doca", "liberado"].includes(a.status) || doDia(new Date(a.inicio).toISOString()) || !!busca,
+    (a) =>
+      ["chegou", "em_doca", "liberado"].includes(a.status) ||
+      (a.status === "concluido"
+        ? a.saiu_em
+          ? doDia(new Date(a.saiu_em).toISOString())
+          : doDia(new Date(a.inicio).toISOString())
+        : doDia(new Date(a.inicio).toISOString())) ||
+      !!busca,
   );
   const entradas = (entradasData ?? []) as unknown as Entrada[];
   const agora = Date.now();
@@ -186,7 +198,9 @@ export default async function Portaria({ searchParams }: Props) {
   const contagem: Record<Aba, number> = {
     esperados: todos.filter((a) => ABAS[0].status.includes(a.status)).length,
     patio: todos.filter((a) => ABAS[1].status.includes(a.status)).length + entradas.filter((e) => !e.saida_em).length,
-    sairam: todos.filter((a) => a.status === "concluido").length + entradas.filter((e) => e.saida_em).length,
+    sairam:
+      todos.filter((a) => a.status === "concluido" && a.saiu_em && doDia(new Date(a.saiu_em).toISOString())).length +
+      entradas.filter((e) => e.saida_em && doDia(new Date(e.saida_em).toISOString())).length,
   };
 
   const origem = `/painel/portaria?${new URLSearchParams({ aba: aba.id, ...(busca ? { q: busca } : {}) }).toString()}`;
@@ -257,6 +271,17 @@ export default async function Portaria({ searchParams }: Props) {
 
       {agendados.map((a) => {
         const atrasado = a.status === "confirmado" && new Date(a.inicio).getTime() < agora;
+        const estadia =
+          ["chegou", "em_doca", "liberado"].includes(a.status) && a.chegou_em
+            ? tempoRestanteEstadia(a.chegou_em, limiteMin, agora)
+            : null;
+        const seloEstadia = estadia
+          ? estadia.excedido
+            ? "bg-red-100 text-red-900"
+            : estadia.restanteMin <= 60
+              ? "bg-amber-100 text-amber-950"
+              : "bg-green-100 text-green-900"
+          : "";
         return (
           <article
             key={a.id}
@@ -282,6 +307,12 @@ export default async function Portaria({ searchParams }: Props) {
                 {a.fornecedor && a.transportadoras ? ` · ${a.fornecedor}` : ""}
               </span>
             </div>
+
+            {estadia && (
+              <span className={`inline-flex w-fit items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${seloEstadia}`}>
+                ◷ Estadia · {textoTempoEstadia(a.chegou_em, limiteMin, agora)}
+              </span>
+            )}
 
             {a.status === "solicitado" && (
               <>
