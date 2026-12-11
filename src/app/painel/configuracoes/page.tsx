@@ -1,13 +1,10 @@
 import { AvisoErro } from "@/components/AvisoErro";
 import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { FUSO } from "@/lib/datas";
-import { exigirPapel, NOMES_PAPEL, type Papel } from "@/lib/papel";
+import { exigirPapel, type Papel } from "@/lib/papel";
 import { duracaoEstimada, duracaoTexto } from "@/lib/tipos";
 import { createClient } from "@/lib/supabase/server";
 import {
-  cancelarConvite,
-  convidar,
-  salvarMembro,
   criarBloqueio,
   criarDoca,
   criarTipo,
@@ -17,8 +14,8 @@ import {
   salvarTipo,
   salvarUnidade,
 } from "./actions";
-import { CopiarConvite } from "./CopiarConvite";
 import { CopiarLink } from "./CopiarLink";
+import { Equipe } from "./Equipe";
 
 export const metadata = { title: "Configurações · AgendaDoca" };
 
@@ -724,97 +721,7 @@ export default async function Configuracoes({ searchParams }: Props) {
         titulo="Equipe"
         descricao="Quem acessa o painel. Administrador: tudo (aprova pedidos, agenda, cadastra contas). Planejador: agenda para os fornecedores dele. Operador: chama o caminhão para a doca e libera a doca. Portaria: check-in e checkout. Fornecedores são convidados em Fornecedores."
       >
-        <div className="cartao flex flex-col divide-y divide-[#ECEEEA]">
-          {membros.map((m) => {
-            const souEu = m.id === user?.id;
-            return (
-              <form key={m.id} action={salvarMembro} className={`flex flex-wrap items-end gap-3 p-4 ${m.ativo ? "" : "opacity-75"}`}>
-                <input type="hidden" name="id" value={m.id} />
-                <div className="flex min-w-48 flex-[3_1_220px] flex-col">
-                  <span className="font-semibold">
-                    {m.nome}
-                    {souEu ? " (você)" : ""}
-                  </span>
-                  <span className="text-sm text-apagado [overflow-wrap:anywhere]">{m.email}</span>
-                </div>
-                <label className="rotulo w-44">
-                  Papel
-                  <select name="papel" defaultValue={m.papel} disabled={souEu} className="campo">
-                    {(["admin", "planejador", "operador", "fiscal", "assistente", "portaria"] as const).map((p) => (
-                      <option key={p} value={p}>
-                        {NOMES_PAPEL[p]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex min-h-12 items-center gap-2 text-[15px]">
-                  <input
-                    type="checkbox"
-                    name="ativo"
-                    defaultChecked={m.ativo}
-                    disabled={souEu}
-                    className="h-5 w-5 accent-marca"
-                  />
-                  Ativo
-                </label>
-                {souEu ? (
-                  <span className="min-h-12 py-3 text-xs text-apagado">Outro administrador muda o seu papel.</span>
-                ) : (
-                  <BotaoEnviar classe="btn-claro min-h-12">Salvar</BotaoEnviar>
-                )}
-              </form>
-            );
-          })}
-        </div>
-
-        {convites.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-apagado">Convites pendentes</h3>
-            {convites.map((c) => (
-              <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-4">
-                <div className="flex min-w-0 flex-col">
-                  <span className="font-semibold [overflow-wrap:anywhere]">{c.email}</span>
-                  <span className="text-sm text-apagado">
-                    {NOMES_PAPEL[c.papel]} · vale até {quando(c.expira_em)}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <CopiarConvite token={c.token} empresa={nomeEmpresa} />
-                  <form action={cancelarConvite}>
-                    <input type="hidden" name="id" value={c.id} />
-                    <BotaoEnviar classe="btn border border-red-700 bg-white text-sm text-red-800 hover:bg-red-50" pendente="Cancelando…">
-                      Cancelar
-                    </BotaoEnviar>
-                  </form>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <form action={convidar} className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-5">
-          <label className="rotulo min-w-48 flex-[3_1_220px]">
-            Convidar por e-mail
-            <input name="email" type="email" required maxLength={200} placeholder="pessoa@empresa.com.br" className="campo" />
-          </label>
-          <label className="rotulo w-44">
-            Papel
-            <select name="papel" defaultValue="operador" className="campo">
-              {(["planejador", "operador", "fiscal", "assistente", "portaria", "admin"] as const).map((p) => (
-                <option key={p} value={p}>
-                  {NOMES_PAPEL[p]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <BotaoEnviar classe="btn-escuro min-h-12" pendente="Criando…">
-            + Criar convite
-          </BotaoEnviar>
-          <p className="basis-full text-xs text-apagado">
-            O convite gera um link que vale 7 dias. Envie pelo WhatsApp ou e-mail: a pessoa cria a senha com esse e-mail e já
-            entra com o papel escolhido.
-          </p>
-        </form>
+        <Equipe membros={membros} convites={convites} nomeEmpresa={nomeEmpresa} usuarioId={user?.id ?? ""} />
       </Secao>
     </main>
   );

@@ -4,14 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 
 export type Papel = "admin" | "planejador" | "operador" | "portaria" | "fiscal" | "assistente";
 
-export const NOMES_PAPEL: Record<Papel, string> = {
-  admin: "Administrador",
-  planejador: "Planejador de materiais",
-  operador: "Operador (conferente de cargas)",
-  portaria: "Portaria",
-  fiscal: "Fiscal",
-  assistente: "Assistente de recebimento (MIGO)",
-};
+/** Nomes e descrições dos papéis vivem em `./papeis-ui` (sem imports de servidor),
+    para que Client Components possam usá-los sem puxar `next/headers`. */
 
 /** Papel do usuário logado no armazém (null se não for da equipe). Uma consulta por requisição. */
 export const meuPapel = cache(async (): Promise<Papel | null> => {
