@@ -6,6 +6,7 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // /agendar só renova a sessão do fornecedor; quem protege as páginas é o próprio portal.
-  matcher: ["/painel/:path*", "/login", "/agendar/:path*", "/nota/:path*", "/cadastro", "/convite/:path*", "/nova-senha", "/acesso"],
+  // /agendar e /f (link permanente do fornecedor) só renovam a sessão;
+  // quem protege as páginas é o próprio portal e a validação do código.
+  matcher: ["/painel/:path*", "/login", "/agendar/:path*", "/f/:path*", "/nota/:path*", "/cadastro", "/convite/:path*", "/nova-senha", "/acesso"],
 };

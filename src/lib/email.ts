@@ -64,30 +64,42 @@ export async function enviarEmail({ para, assunto, html, texto }: EmailParaEnvia
   return data.id;
 }
 
-/** Template do e-mail de código de acesso (texto e HTML). */
+/**
+ * Template do e-mail de código de acesso (texto e HTML).
+ * O código vale até 23:59 (America/Sao_Paulo) do dia da emissão e pode
+ * ser reutilizado nos acessos daquele dia — decisão de Oséas em
+ * 12/12/2026, para o fornecedor ter tempo suficiente de usar.
+ */
 export function emailCodigoAcesso(
   codigo: string,
-  validadeMin = 10,
+  validadeTexto = "até o fim do dia de hoje (23:59)",
 ): { assunto: string; html: string; texto: string } {
   const assunto = `Seu código de acesso ao AgendaDoca: ${codigo}`;
   const texto =
     `Seu código de acesso ao AgendaDoca é ${codigo}.\n\n` +
-    `Ele vale por ${validadeMin} minutos e só pode ser usado uma vez. Digite o código no link que você recebeu para entrar.\n\n` +
+    `Ele vale ${validadeTexto} e pode ser usado quantas vezes você precisar entrar hoje. ` +
+    `Digite o código no link que você recebeu para entrar.\n\n` +
     `Se não foi você que pediu esse código, ignore este e-mail.`;
   const html = [
     `<p>Seu código de acesso ao AgendaDoca é:</p>`,
     `<p style="font-size: 28px; font-weight: bold; letter-spacing: 4px;">${codigo}</p>`,
-    `<p>Ele vale por ${validadeMin} minutos e só pode ser usado uma vez. Digite o código no link que você recebeu para entrar.</p>`,
+    `<p>Ele vale ${validadeTexto} e pode ser usado quantas vezes você precisar entrar hoje. ` +
+      `Digite o código no link que você recebeu para entrar.</p>`,
     `<p style="color: #666;">Se não foi você que pediu esse código, ignore este e-mail.</p>`,
   ].join("\n");
   return { assunto, html, texto };
 }
 
 /**
- * Envia o código de acesso por e-mail. A geração do código e a validação
- * ficam para a Fase 2a — aqui só o envio, com o template acima.
+ * Envia o código de acesso por e-mail, com o template acima. A geração e
+ * a validação do código vivem em `src/lib/acesso-fornecedor.ts` e nas
+ * ações de `src/app/f/[token]/`.
  */
-export async function enviarCodigoAcesso(para: string, codigo: string, validadeMin = 10): Promise<string> {
-  const { assunto, html, texto } = emailCodigoAcesso(codigo, validadeMin);
+export async function enviarCodigoAcesso(
+  para: string,
+  codigo: string,
+  validadeTexto = "até o fim do dia de hoje (23:59)",
+): Promise<string> {
+  const { assunto, html, texto } = emailCodigoAcesso(codigo, validadeTexto);
   return enviarEmail({ para, assunto, html, texto });
 }
