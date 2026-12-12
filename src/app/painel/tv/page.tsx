@@ -11,7 +11,8 @@ export const metadata = { title: "Painel de TV · AgendaDoca" };
 
 /**
  * Tela para a TV da portaria/pátio: quem foi chamado para qual doca, quem espera e os próximos.
- * Mostra só placa, transportadora e doca (sem telefone ou nome de motorista).
+ * Na fila de aguardando mostra fornecedor, motorista e placa (pedido do Oséas em 12/12/2026);
+ * telefone nunca aparece.
  */
 export default async function PainelTV() {
   await exigirPapel(["admin", "operador", "portaria"]);
@@ -110,22 +111,38 @@ export default async function PainelTV() {
                   : null;
                 const critico = estadia !== null && estadia.restanteMin <= 60;
                 return (
-                  <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-5 py-3 text-2xl">
-                    <span className="flex items-center gap-3">
-                      <span className="w-8 text-white/40">{i + 1}º</span>
-                      <span className="font-mono font-bold">{a.placa ?? "—"}</span>
-                      {a.prioritaria && <span className="rounded-full bg-red-600 px-3 py-0.5 text-base font-bold">Prioridade</span>}
-                      {critico && (
-                        <span
-                          className={`rounded-full px-3 py-0.5 text-base font-bold ${
-                            estadia?.excedido ? "bg-red-600 text-white" : "bg-amber-400 text-black"
-                          }`}
-                        >
-                          ◷ {textoTempoEstadia(a.chegou_em, limiteMin, agora.getTime())}
-                        </span>
-                      )}
+                  <li key={a.id} className="flex flex-col gap-1 rounded-xl bg-white/5 px-5 py-3 text-2xl">
+                    <span className="flex items-center justify-between gap-3">
+                      <span className="flex items-center gap-3">
+                        <span className="w-8 text-white/40">{i + 1}º</span>
+                        <span className="font-mono font-bold">{a.placa ?? "—"}</span>
+                        {a.prioritaria && <span className="rounded-full bg-red-600 px-3 py-0.5 text-base font-bold">Prioridade</span>}
+                        {critico && (
+                          <span
+                            className={`rounded-full px-3 py-0.5 text-base font-bold ${
+                              estadia?.excedido ? "bg-red-600 text-white" : "bg-amber-400 text-black"
+                            }`}
+                          >
+                            ◷ {textoTempoEstadia(a.chegou_em, limiteMin, agora.getTime())}
+                          </span>
+                        )}
+                      </span>
+                      <span className="text-lg text-white/60">{chegada ? haTempo(chegada) : ""}</span>
                     </span>
-                    <span className="text-lg text-white/60">{chegada ? haTempo(chegada) : ""}</span>
+                    {(a.fornecedor || a.motorista_nome) && (
+                      <span className="flex min-w-0 flex-wrap gap-x-5 pl-11 text-lg text-white/70">
+                        {a.fornecedor && (
+                          <span className="min-w-0 truncate">
+                            <span className="text-white/40">Fornecedor</span> {a.fornecedor}
+                          </span>
+                        )}
+                        {a.motorista_nome && (
+                          <span className="min-w-0 truncate">
+                            <span className="text-white/40">Motorista</span> {a.motorista_nome}
+                          </span>
+                        )}
+                      </span>
+                    )}
                   </li>
                 );
               })}
