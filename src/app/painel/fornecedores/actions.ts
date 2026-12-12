@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { gerarTokenLink, hashToken, registrarAcesso } from "@/lib/acesso-fornecedor";
 import { cnpjValido } from "@/lib/cnpj";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 function voltar(tipo: "ok" | "erro", msg: string): never {
@@ -31,6 +33,14 @@ function erroBanco(error: { message: string; code?: string }): never {
   voltar("erro", "Não foi possível salvar. Tente de novo.");
 }
 
+/** E-mail de acesso (para onde vai o código do link permanente): vazio vira null. */
+function emailAcesso(fd: FormData): string | null {
+  const email = texto(fd, "email_acesso", 200).toLowerCase();
+  if (!email) return null;
+  if (!/^\S+@\S+\.\S+$/.test(email)) voltar("erro", "Informe um e-mail de acesso válido, ou deixe o campo vazio.");
+  return email;
+}
+
 export async function criarFornecedor(fd: FormData) {
   const { supabase, empresaId } = await contexto();
   const nome = texto(fd, "nome");
@@ -38,10 +48,12 @@ export async function criarFornecedor(fd: FormData) {
   const planejador = texto(fd, "planejador_id", 40) || null;
   if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
   if (!cnpjValido(cnpj)) voltar("erro", "CNPJ inválido. Confira os números.");
-  const { error } = await supabase.from("fornecedores").insert({ empresa_id: empresaId, nome, cnpj, planejador_id: planejador });
+  const { error } = await supabase
+    .from("fornecedores")
+    .insert({ empresa_id: empresaId, nome, cnpj, planejador_id: planejador, email_acesso: emailAcesso(fd) });
   if (error) erroBanco(error);
   revalidatePath("/painel", "layout");
-  voltar("ok", `${nome} cadastrado. Agora convide o usuário do fornecedor.`);
+  voltar("ok", `${nome} cadastrado. Agora gere o link permanente de acesso ou convide o usuário do fornecedor.`);
 }
 
 export async function salvarFornecedor(fd: FormData) {
@@ -50,11 +62,106 @@ export async function salvarFornecedor(fd: FormData) {
   if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
   const { error } = await supabase
     .from("fornecedores")
-    .update({ nome, planejador_id: texto(fd, "planejador_id", 40) || null, ativo: fd.get("ativo") === "on" })
+    .update({
+      nome,
+      planejador_id: texto(fd, "planejador_id", 40) || null,
+      ativo: fd.get("ativo") === "on",
+      email_acesso: emailAcesso(fd),
+    })
     .eq("id", texto(fd, "id", 40));
   if (error) erroBanco(error);
   revalidatePath("/painel", "layout");
   voltar("ok", `${nome} salvo.`);
+}
+
+export type EstadoLink = { erro?: string; caminho?: string };
+
+/**
+ * Gera o link permanente de acesso do fornecedor (só admin). Um link
+ * ativo por fornecedor: gerar um novo revoga o anterior na hora. O token
+ * puro só aparece nesta resposta, uma única vez, para copiar — no banco
+ * fica só o hash (migration 0026), então não há como mostrar de novo.
+ */
+export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): Promise<EstadoLink> {
+  const { supabase, empresaId, usuarioId } = await contexto();
+  const fornecedorId = texto(fd, "fornecedor_id", 40);
+
+  const { data: fornecedor } = await supabase
+    .from("fornecedores")
+    .select("id, nome, email_acesso")
+    .eq("id", fornecedorId)
+    .eq("empresa_id", empresaId)
+    .maybeSingle();
+  if (!fornecedor) return { erro: "Fornecedor não encontrado." };
+
+  const email = (fornecedor.email_acesso as string | null)?.trim().toLowerCase();
+  if (!email) {
+    return { erro: "Cadastre o e-mail de acesso do fornecedor (campo acima) e salve antes de gerar o link." };
+  }
+  const { data: daEquipe } = await supabase.from("usuarios").select("id").eq("email", email).maybeSingle();
+  if (daEquipe) return { erro: "Esse e-mail de acesso é de alguém da equipe. Use outro e-mail para o fornecedor." };
+
+  const admin = createAdminClient();
+  if (!admin) return { erro: "Falta configurar SUPABASE_SERVICE_ROLE_KEY no servidor para gerar o link." };
+
+  const agora = new Date().toISOString();
+  await admin
+    .from("fornecedor_links")
+    .update({ revogado_em: agora, revogado_por: usuarioId })
+    .eq("fornecedor_id", fornecedorId)
+    .eq("empresa_id", empresaId)
+    .is("revogado_em", null);
+
+  const token = gerarTokenLink();
+  const { data: link, error } = await admin
+    .from("fornecedor_links")
+    .insert({
+      fornecedor_id: fornecedorId,
+      empresa_id: empresaId,
+      token_hash: hashToken(token),
+      criado_por: usuarioId,
+    })
+    .select("id")
+    .single();
+  if (error || !link) return { erro: "Não foi possível gerar o link agora. Tente de novo." };
+
+  await registrarAcesso(admin, {
+    linkId: link.id as string,
+    fornecedorId,
+    empresaId,
+    evento: "link_gerado",
+    detalhe: `gerado pelo admin para ${email}`,
+  });
+  revalidatePath("/painel/fornecedores");
+  return { caminho: `/f/${token}` };
+}
+
+/** Revoga o link permanente ativo do fornecedor (só admin). O histórico fica. */
+export async function revogarLinkFornecedor(fd: FormData) {
+  const { empresaId, usuarioId } = await contexto();
+  const fornecedorId = texto(fd, "fornecedor_id", 40);
+  const admin = createAdminClient();
+  if (!admin) voltar("erro", "Falta configurar SUPABASE_SERVICE_ROLE_KEY no servidor para revogar o link.");
+
+  const { data: revogados, error } = await admin
+    .from("fornecedor_links")
+    .update({ revogado_em: new Date().toISOString(), revogado_por: usuarioId })
+    .eq("fornecedor_id", fornecedorId)
+    .eq("empresa_id", empresaId)
+    .is("revogado_em", null)
+    .select("id");
+  if (error) voltar("erro", "Não foi possível revogar o link. Tente de novo.");
+  if (!revogados?.length) voltar("erro", "Este fornecedor não tem link ativo para revogar.");
+
+  await registrarAcesso(admin, {
+    linkId: revogados[0].id as string,
+    fornecedorId,
+    empresaId,
+    evento: "link_revogado",
+    detalhe: "revogado pelo admin",
+  });
+  revalidatePath("/painel/fornecedores");
+  voltar("ok", "Link revogado. O fornecedor não entra mais por ele; gere um novo quando quiser liberar de novo.");
 }
 
 export async function convidarUsuarioFornecedor(fd: FormData) {

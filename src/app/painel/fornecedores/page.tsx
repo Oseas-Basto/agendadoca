@@ -1,8 +1,10 @@
 import { AvisoErro } from "@/components/AvisoErro";
 import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { exigirPapel } from "@/lib/papel";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { CopiarConvite } from "../configuracoes/CopiarConvite";
+import { LinkFornecedor } from "./LinkFornecedor";
 import {
   cancelarConviteFornecedor,
   convidarUsuarioFornecedor,
@@ -22,6 +24,7 @@ type Fornecedor = {
   ativo: boolean;
   faltas: number;
   bloqueado: boolean;
+  email_acesso: string | null;
 };
 type Planejador = { id: string; nome: string };
 type UsuarioForn = { id: string; fornecedor_id: string; nome: string; email: string };
@@ -52,7 +55,10 @@ export default async function Fornecedores({ searchParams }: Props) {
   const supabase = await createClient();
 
   const [{ data: fornData }, { data: planData }, { data: usuData }, { data: convData }, { data: empresa }] = await Promise.all([
-    supabase.from("fornecedores").select("id, nome, cnpj, planejador_id, ativo, faltas, bloqueado").order("nome"),
+    supabase
+      .from("fornecedores")
+      .select("id, nome, cnpj, planejador_id, ativo, faltas, bloqueado, email_acesso")
+      .order("nome"),
     supabase.from("usuarios").select("id, nome").eq("papel", "planejador").eq("ativo", true).order("nome"),
     supabase.from("usuarios_fornecedor").select("id, fornecedor_id, nome, email").order("nome"),
     supabase
@@ -69,14 +75,49 @@ export default async function Fornecedores({ searchParams }: Props) {
   const convites = (convData ?? []) as Convite[];
   const nomeEmpresa = (empresa?.nome as string | undefined) ?? "o armazém";
 
+  // Links permanentes e últimos acessos: tabelas só do servidor (service
+  // role), sempre filtradas pela empresa do admin logado. Nunca trazemos
+  // hash de token para a tela — só status e datas.
+  const admin = createAdminClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data: perfil } = user
+    ? await supabase.from("usuarios").select("empresa_id").eq("id", user.id).maybeSingle()
+    : { data: null };
+  const empresaId = perfil?.empresa_id as string | undefined;
+  const linkAtivoDesde = new Map<string, string>();
+  const ultimoAcesso = new Map<string, string>();
+  if (admin && empresaId) {
+    const [{ data: links }, { data: acessos }] = await Promise.all([
+      admin
+        .from("fornecedor_links")
+        .select("fornecedor_id, criado_em")
+        .eq("empresa_id", empresaId)
+        .is("revogado_em", null),
+      admin
+        .from("acessos_fornecedor")
+        .select("fornecedor_id, criado_em")
+        .eq("empresa_id", empresaId)
+        .eq("evento", "login_sucesso")
+        .order("criado_em", { ascending: false })
+        .limit(200),
+    ]);
+    for (const l of links ?? []) linkAtivoDesde.set(l.fornecedor_id as string, l.criado_em as string);
+    for (const a of acessos ?? []) {
+      const fid = a.fornecedor_id as string | null;
+      if (fid && !ultimoAcesso.has(fid)) ultimoAcesso.set(fid, a.criado_em as string);
+    }
+  }
+
   return (
     <main className="flex max-w-4xl flex-col gap-6 p-4 sm:p-8">
       <div className="flex flex-col gap-1">
         <span className="text-sm text-apagado">Quem pode agendar entregas e retiradas</span>
         <h1 className="text-3xl font-bold tracking-tight">Fornecedores</h1>
         <p className="text-sm text-apagado">
-          Cadastre o fornecedor, escolha o planejador responsável (ele agenda por esse fornecedor) e convide o usuário do
-          fornecedor para acessar o link de agendamento.
+          Cadastre o fornecedor com o e-mail de acesso e gere o link permanente: ele abre o link e entra com o código
+          enviado a esse e-mail, sem senha. O convite com senha continua disponível como alternativa.
         </p>
       </div>
 
@@ -106,7 +147,11 @@ export default async function Fornecedores({ searchParams }: Props) {
           Planejador responsável
           <SelectPlanejador planejadores={planejadores} />
         </label>
-        <div className="sm:col-span-3">
+        <label className="rotulo sm:col-span-2">
+          E-mail de acesso (recebe o código do link permanente)
+          <input name="email_acesso" type="email" maxLength={200} placeholder="contato@fornecedor.com.br" className="campo" />
+        </label>
+        <div className="flex items-end">
           <BotaoEnviar classe="btn-escuro" pendente="Cadastrando…">
             + Cadastrar fornecedor
           </BotaoEnviar>
@@ -130,6 +175,17 @@ export default async function Fornecedores({ searchParams }: Props) {
               <label className="rotulo min-w-48 flex-[2_1_200px]">
                 Planejador responsável
                 <SelectPlanejador planejadores={planejadores} valor={f.planejador_id} />
+              </label>
+              <label className="rotulo min-w-48 flex-[2_1_220px]">
+                E-mail de acesso (código do link)
+                <input
+                  name="email_acesso"
+                  type="email"
+                  maxLength={200}
+                  defaultValue={f.email_acesso ?? ""}
+                  placeholder="contato@fornecedor.com.br"
+                  className="campo"
+                />
               </label>
               <label className="flex min-h-12 items-center gap-2 text-[15px]">
                 <input type="checkbox" name="ativo" defaultChecked={f.ativo} className="h-5 w-5 accent-marca" />
@@ -158,7 +214,22 @@ export default async function Fornecedores({ searchParams }: Props) {
             )}
 
             <div className="flex flex-col gap-2 border-t border-[#ECEEEA] pt-3">
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-apagado">Acesso ao link de agendamento</h3>
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-apagado">
+                Link permanente de acesso (código por e-mail)
+              </h3>
+              <LinkFornecedor
+                fornecedorId={f.id}
+                fornecedorNome={f.nome}
+                empresaNome={nomeEmpresa}
+                emailAcesso={f.email_acesso}
+                linkAtivoDesde={linkAtivoDesde.get(f.id) ?? null}
+                ultimoAcesso={ultimoAcesso.get(f.id) ?? null}
+                configurado={!!admin}
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-[#ECEEEA] pt-3">
+              <h3 className="text-sm font-semibold uppercase tracking-wider text-apagado">Acesso com senha (convite)</h3>
               {daqui.length === 0 && pendentes.length === 0 && (
                 <p className="text-sm text-apagado">Ninguém deste fornecedor tem acesso ainda.</p>
               )}
