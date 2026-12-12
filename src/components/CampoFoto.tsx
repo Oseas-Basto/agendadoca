@@ -10,6 +10,12 @@ type Props = {
   empresaId: string;
   rotulo?: string;
   obrigatoria?: boolean;
+  /**
+   * Foto que já existe (cadastro do motorista ou foto já tirada neste
+   * agendamento): aparece na prévia e vale como foto do formulário,
+   * sem precisar tirar outra. Tirar uma nova substitui.
+   */
+  existente?: { caminho: string; url: string } | null;
 };
 
 /** Reduz a foto para no máximo 900 px e JPEG (≈100–200 KB), para subir rápido pelo celular. */
@@ -29,7 +35,7 @@ async function comprimir(arquivo: File): Promise<Blob> {
  * Tira a foto (câmera do celular ou arquivo no computador), envia ao armazenamento da empresa
  * e guarda o caminho num campo escondido do formulário.
  */
-export function CampoFoto({ name, empresaId, rotulo = "Foto", obrigatoria = false }: Props) {
+export function CampoFoto({ name, empresaId, rotulo = "Foto", obrigatoria = false, existente = null }: Props) {
   const supabase = useMemo(() => createClient(), []);
   const id = useId();
   const entrada = useRef<HTMLInputElement>(null);
@@ -39,12 +45,17 @@ export function CampoFoto({ name, empresaId, rotulo = "Foto", obrigatoria = fals
   const [aviso, setAviso] = useState(false);
   const escondido = useRef<HTMLInputElement>(null);
 
+  // Foto nova tirada agora vence; sem ela, vale a foto já existente
+  const caminhoEfetivo = caminho || existente?.caminho || "";
+  const previaEfetiva = previa ?? existente?.url ?? null;
+  const temFoto = estado === "ok" || (!!existente && estado !== "erro");
+
   // Não deixa enviar o formulário com a foto subindo, com erro ou (se obrigatória) sem foto
   useEffect(() => {
     const form = escondido.current?.form;
     if (!form) return;
     const conferir = (e: SubmitEvent) => {
-      if (estado === "enviando" || (obrigatoria && !caminho)) {
+      if (estado === "enviando" || (obrigatoria && !caminhoEfetivo)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         setAviso(true);
@@ -52,7 +63,7 @@ export function CampoFoto({ name, empresaId, rotulo = "Foto", obrigatoria = fals
     };
     form.addEventListener("submit", conferir, true);
     return () => form.removeEventListener("submit", conferir, true);
-  }, [estado, caminho, obrigatoria]);
+  }, [estado, caminhoEfetivo, obrigatoria]);
 
   async function escolher(e: React.ChangeEvent<HTMLInputElement>) {
     const arquivo = e.target.files?.[0];
@@ -80,7 +91,7 @@ export function CampoFoto({ name, empresaId, rotulo = "Foto", obrigatoria = fals
         {rotulo}
         {obrigatoria ? " *" : ""}
       </span>
-      <input ref={escondido} type="hidden" name={name} value={caminho} />
+      <input ref={escondido} type="hidden" name={name} value={caminhoEfetivo} />
       <input
         ref={entrada}
         id={id}
@@ -91,19 +102,22 @@ export function CampoFoto({ name, empresaId, rotulo = "Foto", obrigatoria = fals
         className="sr-only"
       />
       <div className="flex items-center gap-3">
-        {previa ? (
-          <img src={previa} alt="Foto tirada" className="h-20 w-20 rounded-lg border border-linha object-cover" />
+        {previaEfetiva ? (
+          <img src={previaEfetiva} alt="Foto do motorista" className="h-20 w-20 rounded-lg border border-linha object-cover" />
         ) : (
           <span className="flex h-20 w-20 items-center justify-center rounded-lg border border-dashed border-[#9CA3AF] text-2xl" aria-hidden="true">
             📷
           </span>
         )}
         <label htmlFor={id} className="btn-claro min-h-12 cursor-pointer">
-          {estado === "vazio" ? "Tirar foto" : "Tirar outra"}
+          {temFoto || estado !== "vazio" ? "Tirar outra" : "Tirar foto"}
         </label>
       </div>
       {estado === "enviando" && <span className="text-sm text-apagado">Enviando foto…</span>}
       {estado === "ok" && <span className="text-sm font-semibold text-green-800">✓ Foto pronta</span>}
+      {estado !== "ok" && existente && (
+        <span className="text-sm font-semibold text-green-800">✓ Foto já cadastrada — tire outra só se precisar atualizar</span>
+      )}
       {aviso && estado !== "erro" && (
         <span role="alert" className="text-sm font-semibold text-red-800">
           {estado === "enviando" ? "Aguarde a foto terminar de enviar." : "Tire a foto antes de continuar."}

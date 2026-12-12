@@ -3,7 +3,7 @@ import { AvisoErro } from "@/components/AvisoErro";
 import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { AutoAtualizar } from "@/components/AutoAtualizar";
 import { BotaoStatus } from "@/components/BotaoStatus";
-import { CampoFoto } from "@/components/CampoFoto";
+import { DadosMotorista } from "@/components/DadosMotorista";
 import { LerQR } from "@/components/LerQR";
 import { ChamarDoca } from "@/components/ChamarDoca";
 import { SeloPrioridade } from "@/components/SeloPrioridade";
@@ -46,44 +46,50 @@ function limpar(s: string | null | undefined) {
 }
 
 type Foto = { empresaId: string; obrigatoria: boolean };
+type FotoInicial = { caminho: string; url: string } | null;
+
+/** Transportadora e placa, só quando o fornecedor não informou. */
+function CamposVeiculo({ a }: { a: Agendamento }) {
+  const semTransportadora = !nomeTransportadora(a);
+  if (a.placa && !semTransportadora) return null;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {semTransportadora && (
+        <label className="rotulo col-span-2 text-sm">
+          Transportadora *
+          <input name="transportadora" required maxLength={120} autoComplete="off" className="campo" />
+        </label>
+      )}
+      {!a.placa && (
+        <label className="rotulo text-sm">
+          Placa *
+          <input
+            name="placa"
+            required
+            maxLength={8}
+            autoComplete="off"
+            placeholder="ABC1D23"
+            className="campo font-mono uppercase"
+          />
+        </label>
+      )}
+    </div>
+  );
+}
 
 /** Check-in do caminhão agendado. O que o fornecedor não informou, a portaria preenche aqui. */
-function Checkin({ a, origem, foto }: { a: Agendamento; origem: string; foto: Foto }) {
-  const semTransportadora = !nomeTransportadora(a);
+function Checkin({ a, origem, foto, fotoInicial }: { a: Agendamento; origem: string; foto: Foto; fotoInicial: FotoInicial }) {
   return (
     <form action={fazerCheckin} className="flex flex-col gap-2">
       <input type="hidden" name="id" value={a.id} />
       <input type="hidden" name="origem" value={origem} />
-      {(!a.placa || !a.motorista_nome || semTransportadora) && (
-        <div className="grid grid-cols-2 gap-2">
-          {semTransportadora && (
-            <label className="rotulo col-span-2 text-sm">
-              Transportadora *
-              <input name="transportadora" required maxLength={120} autoComplete="off" className="campo" />
-            </label>
-          )}
-          {!a.placa && (
-            <label className="rotulo text-sm">
-              Placa *
-              <input
-                name="placa"
-                required
-                maxLength={8}
-                autoComplete="off"
-                placeholder="ABC1D23"
-                className="campo font-mono uppercase"
-              />
-            </label>
-          )}
-          {!a.motorista_nome && (
-            <label className="rotulo text-sm">
-              Motorista *
-              <input name="motorista_nome" required maxLength={120} autoComplete="off" className="campo" />
-            </label>
-          )}
-        </div>
-      )}
-      <CampoFoto name="foto" empresaId={foto.empresaId} rotulo="Foto do motorista" obrigatoria={foto.obrigatoria} />
+      <CamposVeiculo a={a} />
+      <DadosMotorista
+        empresaId={foto.empresaId}
+        fotoObrigatoria={foto.obrigatoria}
+        nomeInicial={a.motorista_nome}
+        fotoInicial={fotoInicial}
+      />
       <BotaoEnviar classe="btn min-h-14 w-full bg-marca text-lg text-white" pendente="Registrando…">
         ✓ Check-in
       </BotaoEnviar>
@@ -95,42 +101,30 @@ function Checkin({ a, origem, foto }: { a: Agendamento; origem: string; foto: Fo
  * Registro de chegada antecipada: veículo agendado para data futura.
  * Não é check-in — abre o caso para o recebimento decidir o encaixe.
  */
-function RegistroAntecipada({ a, origem, foto, rotulo }: { a: Agendamento; origem: string; foto: Foto; rotulo: string }) {
-  const semTransportadora = !nomeTransportadora(a);
+function RegistroAntecipada({
+  a,
+  origem,
+  foto,
+  fotoInicial,
+  rotulo,
+}: {
+  a: Agendamento;
+  origem: string;
+  foto: Foto;
+  fotoInicial: FotoInicial;
+  rotulo: string;
+}) {
   return (
     <form action={registrarChegadaAntecipada} className="flex flex-col gap-2">
       <input type="hidden" name="id" value={a.id} />
       <input type="hidden" name="origem" value={origem} />
-      {(!a.placa || !a.motorista_nome || semTransportadora) && (
-        <div className="grid grid-cols-2 gap-2">
-          {semTransportadora && (
-            <label className="rotulo col-span-2 text-sm">
-              Transportadora *
-              <input name="transportadora" required maxLength={120} autoComplete="off" className="campo" />
-            </label>
-          )}
-          {!a.placa && (
-            <label className="rotulo text-sm">
-              Placa *
-              <input
-                name="placa"
-                required
-                maxLength={8}
-                autoComplete="off"
-                placeholder="ABC1D23"
-                className="campo font-mono uppercase"
-              />
-            </label>
-          )}
-          {!a.motorista_nome && (
-            <label className="rotulo text-sm">
-              Motorista *
-              <input name="motorista_nome" required maxLength={120} autoComplete="off" className="campo" />
-            </label>
-          )}
-        </div>
-      )}
-      <CampoFoto name="foto" empresaId={foto.empresaId} rotulo="Foto do motorista" obrigatoria={foto.obrigatoria} />
+      <CamposVeiculo a={a} />
+      <DadosMotorista
+        empresaId={foto.empresaId}
+        fotoObrigatoria={foto.obrigatoria}
+        nomeInicial={a.motorista_nome}
+        fotoInicial={fotoInicial}
+      />
       <BotaoEnviar classe="btn min-h-14 w-full bg-amber-500 text-lg text-amber-950" pendente="Registrando…">
         {rotulo}
       </BotaoEnviar>
@@ -201,7 +195,7 @@ export default async function Portaria({ searchParams }: Props) {
     // De ontem a amanhã e qualquer caminhão ainda dentro (mesmo agendado para outro dia)
     supabase
       .from("agendamentos")
-      .select(SELECT_AGENDAMENTO)
+      .select(SELECT_AGENDAMENTO + ", foto_motorista")
       .in("status", ["solicitado", "confirmado", "chegou", "em_doca", "liberado", "concluido"])
       .or(`and(inicio.gte.${ontemUtc},inicio.lt.${depoisUtc}),status.in.(chegou,em_doca,liberado),and(status.eq.concluido,saiu_em.gte.${ontemUtc},saiu_em.lt.${depoisUtc})`)
       .order("inicio"),
@@ -210,7 +204,7 @@ export default async function Portaria({ searchParams }: Props) {
     busca
       ? supabase
           .from("agendamentos")
-          .select(SELECT_AGENDAMENTO)
+          .select(SELECT_AGENDAMENTO + ", foto_motorista")
           .in("status", ["solicitado", "confirmado"])
           .gte("inicio", depoisUtc)
           .order("inicio")
@@ -276,11 +270,24 @@ export default async function Portaria({ searchParams }: Props) {
   const aguardando = casos.filter((c) => c.status === "aguardando");
   const idsAguardando = aguardando.map((c) => c.agendamento_id).filter((id) => !unicos.some((a) => a.id === id));
   const { data: aguardandoData } = idsAguardando.length
-    ? await supabase.from("agendamentos").select(SELECT_AGENDAMENTO).in("id", idsAguardando)
+    ? await supabase.from("agendamentos").select(SELECT_AGENDAMENTO + ", foto_motorista").in("id", idsAguardando)
     : { data: [] as never[] };
   const agendamentoPorId = new Map(
     [...unicos, ...((aguardandoData ?? []) as unknown as Agendamento[])].map((a) => [a.id, a]),
   );
+
+  // Fotos já tiradas (ex.: no registro da chegada antecipada) para o
+  // formulário mostrar e reaproveitar sem tirar outra
+  const caminhosFoto = [...new Set(unicos.map((a) => a.foto_motorista).filter((f): f is string => !!f))];
+  const urlsFoto = new Map<string, string>();
+  if (caminhosFoto.length) {
+    const { data: assinadas } = await supabase.storage.from("fotos").createSignedUrls(caminhosFoto.slice(0, 300), 3600);
+    (assinadas ?? []).forEach((d) => d.path && d.signedUrl && urlsFoto.set(d.path, d.signedUrl));
+  }
+  const fotoInicialDe = (a: Agendamento): FotoInicial =>
+    a.foto_motorista && urlsFoto.get(a.foto_motorista)
+      ? { caminho: a.foto_motorista, url: urlsFoto.get(a.foto_motorista)! }
+      : null;
 
   const origem = `/painel/portaria?${new URLSearchParams({ aba: aba.id, ...(busca ? { q: busca } : {}) }).toString()}`;
 
@@ -457,6 +464,7 @@ export default async function Portaria({ searchParams }: Props) {
                       a={a}
                       origem={origem}
                       foto={foto}
+                      fotoInicial={fotoInicialDe(a)}
                       rotulo={caso?.status === "recusado" ? "Registrar nova chegada antecipada" : "Registrar chegada antecipada"}
                     />
                   </>
@@ -468,7 +476,7 @@ export default async function Portaria({ searchParams }: Props) {
                 <p className="rounded-lg bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-950">
                   Agendamento ainda não aprovado. Pode fazer o check-in: o operador será avisado para liberar.
                 </p>
-                <Checkin a={a} origem={origem} foto={foto} />
+                <Checkin a={a} origem={origem} foto={foto} fotoInicial={fotoInicialDe(a)} />
               </>
             )}
             {a.status === "chegou" && a.precisa_liberacao && (
@@ -476,7 +484,7 @@ export default async function Portaria({ searchParams }: Props) {
                 Aguardando liberação do operador. Avise o operador.
               </p>
             )}
-            {a.status === "confirmado" && !futuro && <Checkin a={a} origem={origem} foto={foto} />}
+            {a.status === "confirmado" && !futuro && <Checkin a={a} origem={origem} foto={foto} fotoInicial={fotoInicialDe(a)} />}
             {a.status === "chegou" &&
               !a.precisa_liberacao &&
               (patio ? (

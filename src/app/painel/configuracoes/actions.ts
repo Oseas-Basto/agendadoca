@@ -331,3 +331,32 @@ export async function salvarMembro(fd: FormData) {
   if (!data?.length) voltar("erro", "Usuário não encontrado.", "equipe");
   concluir(`${data[0].nome} salvo.`, "equipe");
 }
+
+// ---------------------------------------------------------------------
+// Motoristas cadastrados na portaria (documento, nome e foto)
+// ---------------------------------------------------------------------
+export async function salvarMotorista(fd: FormData) {
+  const { supabase } = await contexto();
+  const id = texto(fd, "id", 40);
+  const nome = texto(fd, "nome");
+  if (nome.length < 2) voltar("erro", "Informe o nome do motorista.", "motoristas");
+
+  const { error } = await supabase.rpc("editar_motorista_portaria", { p_id: id, p_nome: nome });
+  if (error) erroDoBanco(error.message, error.code, "motoristas");
+  concluir(`Motorista ${nome} salvo.`, "motoristas");
+}
+
+export async function excluirMotorista(fd: FormData) {
+  const { supabase } = await contexto();
+  const id = texto(fd, "id", 40);
+  const nome = texto(fd, "nome");
+
+  const { error } = await supabase.rpc("excluir_motorista_portaria", { p_id: id });
+  if (error) erroDoBanco(error.message, error.code, "motoristas");
+  concluir(
+    nome
+      ? `Cadastro de ${nome} excluído. Na próxima apresentação, a portaria cadastra de novo.`
+      : "Cadastro do motorista excluído.",
+    "motoristas",
+  );
+}

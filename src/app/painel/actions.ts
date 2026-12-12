@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { soDigitos, type MotoristaCadastrado } from "@/lib/motoristas";
 import type { Status } from "@/lib/tipos";
 
 const SEM_PERMISSAO = "Seu usuário não tem permissão para essa ação.";
@@ -101,23 +102,60 @@ export async function trocarDoca(formData: FormData) {
   redirect(origem);
 }
 
+/**
+ * Busca o motorista no cadastro da portaria pelo documento (RG ou CPF).
+ * Devolve null se não cadastrado ou se a migration 0028 ainda não rodou —
+ * a busca é só uma ajuda, o check-in funciona sem ela.
+ */
+export async function buscarMotoristaPortaria(documento: string): Promise<MotoristaCadastrado | null> {
+  const digitos = soDigitos(documento);
+  if (digitos.length < 5) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("buscar_motorista_portaria", { p_documento: digitos });
+  const achado = (data as { nome: string; foto: string | null; ultima_utilizacao_em: string }[] | null)?.[0];
+  if (error || !achado) return null;
+  let fotoUrl: string | null = null;
+  if (achado.foto) {
+    const { data: assinada } = await supabase.storage.from("fotos").createSignedUrl(achado.foto, 3600);
+    fotoUrl = assinada?.signedUrl ?? null;
+  }
+  return { nome: achado.nome, foto: achado.foto, fotoUrl, ultimaUtilizacao: achado.ultima_utilizacao_em };
+}
+
+/** Migration 0028 ainda não rodada: a função nova (com documento) não existe no banco. */
+function funcaoComDocumentoAusente(error: { code?: string; message: string }): boolean {
+  return error.code === "PGRST202" || /could not find the function/i.test(error.message);
+}
+
 /** Check-in do caminhão agendado (preenche placa/motorista se o fornecedor não informou). */
 export async function fazerCheckin(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const origem = origemSegura(formData.get("origem"));
   const placa = String(formData.get("placa") ?? "").trim() || null;
   const motorista = String(formData.get("motorista_nome") ?? "").trim() || null;
+  const documento = String(formData.get("motorista_documento") ?? "").trim() || null;
   const transportadora = String(formData.get("transportadora") ?? "").trim() || null;
   const foto = String(formData.get("foto") ?? "").trim() || null;
 
   const supabase = await createClient();
-  const { data: semAprovacao, error } = await supabase.rpc("fazer_checkin", {
+  let { data: semAprovacao, error } = await supabase.rpc("fazer_checkin", {
     p_agendamento: id,
     p_placa: placa,
     p_motorista_nome: motorista,
     p_transportadora: transportadora,
     p_foto: foto,
+    p_motorista_documento: documento,
   });
+  if (error && funcaoComDocumentoAusente(error)) {
+    // Sem a migration 0028, check-in segue como antes (só não cadastra o motorista)
+    ({ data: semAprovacao, error } = await supabase.rpc("fazer_checkin", {
+      p_agendamento: id,
+      p_placa: placa,
+      p_motorista_nome: motorista,
+      p_transportadora: transportadora,
+      p_foto: foto,
+    }));
+  }
   if (error) voltarComErro(origem, traduzirErro(error));
 
   revalidatePath("/painel", "layout");
@@ -201,17 +239,29 @@ export async function registrarChegadaAntecipada(formData: FormData) {
   const origem = origemSegura(formData.get("origem"));
   const placa = String(formData.get("placa") ?? "").trim() || null;
   const motorista = String(formData.get("motorista_nome") ?? "").trim() || null;
+  const documento = String(formData.get("motorista_documento") ?? "").trim() || null;
   const transportadora = String(formData.get("transportadora") ?? "").trim() || null;
   const foto = String(formData.get("foto") ?? "").trim() || null;
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("registrar_chegada_antecipada", {
+  let { error } = await supabase.rpc("registrar_chegada_antecipada", {
     p_agendamento: id,
     p_placa: placa,
     p_motorista_nome: motorista,
     p_transportadora: transportadora,
     p_foto: foto,
+    p_motorista_documento: documento,
   });
+  if (error && funcaoComDocumentoAusente(error)) {
+    // Sem a migration 0028, o registro segue como antes (só não cadastra o motorista)
+    ({ error } = await supabase.rpc("registrar_chegada_antecipada", {
+      p_agendamento: id,
+      p_placa: placa,
+      p_motorista_nome: motorista,
+      p_transportadora: transportadora,
+      p_foto: foto,
+    }));
+  }
   if (error) voltarComErro(origem, traduzirErro(error));
 
   revalidatePath("/painel", "layout");
