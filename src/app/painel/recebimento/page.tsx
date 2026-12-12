@@ -1,7 +1,16 @@
 import Link from "next/link";
 import { AutoAtualizar } from "@/components/AutoAtualizar";
 import { AvisoErro } from "@/components/AvisoErro";
+import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { SeloPrioridade } from "@/components/SeloPrioridade";
+import { decidirChegadaAntecipada } from "@/app/painel/actions";
+import {
+  lerCasosAntecipadas,
+  nomesDaEquipe,
+  podeDecidirAntecipada,
+  quandoAgendado,
+  type ChegadaAntecipada,
+} from "@/lib/antecipadas";
 import { hora } from "@/lib/datas";
 import { exigirPapel, PAPEIS_RECEBIMENTO, type Papel } from "@/lib/papel";
 import { haTempo } from "@/lib/patio";
@@ -11,7 +20,7 @@ import { nomeTransportadora } from "@/lib/tipos";
 
 export const metadata = { title: "Recebimento · AgendaDoca" };
 
-type Props = { searchParams: Promise<{ erro?: string }> };
+type Props = { searchParams: Promise<{ erro?: string; aviso?: string }> };
 
 type Linha = {
   id: string;
@@ -116,8 +125,88 @@ function Cartao({
   );
 }
 
+type CasoDecisao = {
+  caso: ChegadaAntecipada;
+  codigo: string | null;
+  fornecedor: string | null;
+  qtdPaletes: number | null;
+  operacao: string | null;
+  registradoPorNome: string | null;
+  vagas: number | null;
+  novoInicio: string | null;
+};
+
+/** Caso de chegada antecipada aguardando a decisão do recebimento. */
+function CartaoAntecipada({ c }: { c: CasoDecisao }) {
+  const { caso } = c;
+  return (
+    <article className="cartao flex min-w-0 flex-col gap-3 border-l-4 border-l-amber-500 p-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-mono text-lg font-semibold">{caso.placa ?? "—"}</span>
+        <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950">⏰ Antecipado</span>
+      </div>
+      <span className="text-sm">
+        {c.fornecedor ?? "Fornecedor a informar"}
+        {caso.transportadora_nome ? ` · ${caso.transportadora_nome}` : ""}
+        {caso.motorista_nome ? ` · ${caso.motorista_nome}` : ""}
+      </span>
+      <span className="text-sm text-apagado">
+        {c.codigo ?? ""}
+        {c.qtdPaletes != null ? ` · ${c.qtdPaletes} paletes` : ""}
+        {c.operacao ? ` · ${c.operacao === "descarga" ? "entrega" : "retirada"}` : ""}
+      </span>
+      <span className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        Agendado para <b>{quandoAgendado(caso.agendado_para)}</b> · chegou hoje às {hora(caso.registrado_em)}
+        {c.registradoPorNome ? ` (registrado por ${c.registradoPorNome})` : ""}
+        {c.novoInicio ? (
+          <>
+            {" "}
+            · encaixe proposto: <b>hoje às {hora(c.novoInicio)}</b>
+          </>
+        ) : null}
+      </span>
+      {c.vagas != null && c.vagas <= 0 && (
+        <span className="rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-900">
+          Sem vaga hoje no horário do encaixe. Dá para tentar de novo quando liberar, ou recusar o veículo.
+        </span>
+      )}
+      <div className="flex flex-col gap-2">
+        <form action={decidirChegadaAntecipada}>
+          <input type="hidden" name="caso" value={caso.id} />
+          <input type="hidden" name="decisao" value="encaixar" />
+          <input type="hidden" name="origem" value="/painel/recebimento" />
+          <BotaoEnviar classe="btn min-h-12 w-full bg-marca text-base text-white" pendente="Encaixando…">
+            Encaixar na agenda de hoje
+          </BotaoEnviar>
+        </form>
+        <form action={decidirChegadaAntecipada} className="flex gap-2">
+          <input type="hidden" name="caso" value={caso.id} />
+          <input type="hidden" name="decisao" value="recusar" />
+          <input type="hidden" name="origem" value="/painel/recebimento" />
+          <label className="sr-only" htmlFor={`motivo-${caso.id}`}>
+            Motivo da recusa (opcional)
+          </label>
+          <input
+            id={`motivo-${caso.id}`}
+            name="motivo"
+            maxLength={300}
+            placeholder="Motivo da recusa (opcional)"
+            className="campo min-w-0 flex-1"
+          />
+          <BotaoEnviar classe="btn min-h-12 border border-red-300 bg-white px-4 text-base text-red-800" pendente="Recusando…">
+            Recusar
+          </BotaoEnviar>
+        </form>
+        <span className="text-xs text-apagado">
+          Recusar não cancela o agendamento: ele continua valendo para {quandoAgendado(caso.agendado_para)}.
+        </span>
+      </div>
+    </article>
+  );
+}
+
 export default async function Recebimento({ searchParams }: Props) {
-  const { erro } = await searchParams;
+  const { erro, aviso } = await searchParams;
   const papel = await exigirPapel(PAPEIS_RECEBIMENTO);
   const supabase = await createClient();
   const desde = new Date(Date.now() - 7 * 86_400_000).toISOString();
@@ -134,6 +223,41 @@ export default async function Recebimento({ searchParams }: Props) {
     .limit(300);
   const linhas = (data ?? []) as unknown as Linha[];
   const ids = linhas.map((l) => l.id);
+
+  // Chegadas antecipadas aguardando decisão (operador, fiscal e admin decidem)
+  const decide = podeDecidirAntecipada(papel);
+  const casosPendentes = decide ? (await lerCasosAntecipadas(supabase)).filter((c) => c.status === "aguardando") : [];
+  const casosDecisao: CasoDecisao[] = await Promise.all(
+    casosPendentes.map(async (caso) => {
+      const [{ data: ag }, vagasRes] = await Promise.all([
+        supabase
+          .from("agendamentos")
+          .select("codigo, fornecedor, qtd_paletes, operacao")
+          .eq("id", caso.agendamento_id)
+          .maybeSingle(),
+        supabase.rpc("vagas_encaixe_antecipada", { p_caso: caso.id }),
+      ]);
+      const v = (Array.isArray(vagasRes.data) ? vagasRes.data[0] : vagasRes.data) as
+        | { vagas: number; novo_inicio: string }
+        | null
+        | undefined;
+      return {
+        caso,
+        codigo: (ag?.codigo as string | undefined) ?? null,
+        fornecedor: (ag?.fornecedor as string | undefined) ?? null,
+        qtdPaletes: (ag?.qtd_paletes as number | undefined) ?? null,
+        operacao: (ag?.operacao as string | undefined) ?? null,
+        registradoPorNome: null,
+        vagas: vagasRes.error ? null : (v?.vagas ?? null),
+        novoInicio: vagasRes.error ? null : (v?.novo_inicio ?? null),
+      };
+    }),
+  );
+  const nomes = await nomesDaEquipe(
+    supabase,
+    casosDecisao.map((c) => c.caso.registrado_por),
+  );
+  for (const c of casosDecisao) c.registradoPorNome = c.caso.registrado_por ? (nomes.get(c.caso.registrado_por) ?? null) : null;
 
   const [{ data: etapasData }, { data: confData }] = await Promise.all([
     ids.length
@@ -204,7 +328,7 @@ export default async function Recebimento({ searchParams }: Props) {
   ];
   // Cada papel vê primeiro o que é dele
   const ordenadas = [...secoes].sort((a, b) => Number(b.papeis[0] === papel) - Number(a.papeis[0] === papel));
-  const vazio = secoes.every((s) => s.itens.length === 0);
+  const vazio = secoes.every((s) => s.itens.length === 0) && casosDecisao.length === 0;
 
   return (
     <main className="flex flex-col gap-6 p-4 sm:p-8">
@@ -214,6 +338,29 @@ export default async function Recebimento({ searchParams }: Props) {
         <h1 className="text-3xl font-bold tracking-tight">Recebimento</h1>
       </div>
       <AvisoErro mensagem={erro ?? (error ? "Não foi possível carregar o recebimento." : undefined)} />
+      {aviso && (
+        <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-base font-semibold text-green-900">
+          {aviso}
+        </p>
+      )}
+      {casosDecisao.length > 0 && (
+        <section aria-labelledby="sec-antecipadas" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5 border-b-2 border-amber-500 pb-2">
+            <h2 id="sec-antecipadas" className="text-lg font-semibold">
+              ⏰ Chegadas antecipadas aguardando decisão · {casosDecisao.length}
+            </h2>
+            <p className="text-sm text-apagado">
+              Veículos agendados para outra data que chegaram hoje. Encaixe na agenda do dia ou recuse — a portaria está
+              aguardando a decisão.
+            </p>
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3">
+            {casosDecisao.map((c) => (
+              <CartaoAntecipada key={c.caso.id} c={c} />
+            ))}
+          </div>
+        </section>
+      )}
       {vazio && (
         <p className="cartao p-6 text-apagado">
           Nenhuma carga em recebimento agora. Quando um caminhão fizer check-in na portaria, ele aparece aqui para a conferência dos documentos.

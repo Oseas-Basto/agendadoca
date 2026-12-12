@@ -36,7 +36,9 @@ export default async function PainelLayout({ children }: { children: React.React
   const alertaEstadia = papel === "admin" || papel === "operador" || papel === "planejador";
   const veOcorrencias = papel === "admin" || papel === "planejador";
   const trabalhaNoRecebimento = papel === "admin" || papel === "operador" || papel === "fiscal" || papel === "assistente";
-  const [{ count: pendentes }, { count: semLiberacao }, estadia, { count: ocorrencias }, { data: resumoRec }] = await Promise.all([
+  const decideAntecipada = papel === "admin" || papel === "operador" || papel === "fiscal";
+  const [{ count: pendentes }, { count: semLiberacao }, estadia, { count: ocorrencias }, { data: resumoRec }, { count: antecipadas }] =
+    await Promise.all([
     supabase.from("agendamentos").select("id", { count: "exact", head: true }).eq("status", "solicitado"),
     // Caminhões que fizeram check-in sem o agendamento aprovado: o operador precisa liberar
     supabase
@@ -51,19 +53,24 @@ export default async function PainelLayout({ children }: { children: React.React
       : Promise.resolve({ count: 0 }),
     // Quantas cargas esperam ação no recebimento (conferência de documentos, protocolo)
     trabalhaNoRecebimento || papel === "planejador" ? supabase.rpc("resumo_recebimento") : Promise.resolve({ data: null }),
+    // Chegadas antecipadas aguardando a decisão do recebimento
+    decideAntecipada
+      ? supabase.from("chegadas_antecipadas").select("id", { count: "exact", head: true }).eq("status", "aguardando")
+      : Promise.resolve({ count: 0 }),
   ]);
   const rec = (Array.isArray(resumoRec) ? resumoRec[0] : resumoRec) as
     | { docs: number; pendencias: number; na_doca: number; pos: number }
     | null
     | undefined;
-  // Contador do menu: o que pede ação de cada papel
-  const contadorRecebimento = !rec
-    ? 0
-    : papel === "fiscal"
-      ? rec.pendencias
-      : papel === "assistente"
-        ? rec.pos
-        : rec.docs + rec.pendencias + rec.pos;
+  // Contador do menu: o que pede ação de cada papel (inclui chegadas antecipadas a decidir)
+  const contadorRecebimento =
+    (!rec
+      ? 0
+      : papel === "fiscal"
+        ? rec.pendencias
+        : papel === "assistente"
+          ? rec.pos
+          : rec.docs + rec.pendencias + rec.pos) + (antecipadas ?? 0);
   const pendenciasDocs = rec?.pendencias ?? 0;
   const avisarOperador = (papel === "admin" || papel === "operador") && (semLiberacao ?? 0) > 0;
 
@@ -109,6 +116,19 @@ export default async function PainelLayout({ children }: { children: React.React
         </div>
       </nav>
       <div className="min-w-0 flex-1">
+        {decideAntecipada && (antecipadas ?? 0) > 0 && (
+          <Link
+            href="/painel/recebimento"
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 bg-amber-400 print:hidden px-4 py-3 font-semibold text-amber-950 hover:bg-amber-300 sm:px-8"
+          >
+            <span>
+              ⏰ {antecipadas} {antecipadas === 1 ? "veículo chegou antecipado" : "veículos chegaram antecipados"} e{" "}
+              {antecipadas === 1 ? "aguarda" : "aguardam"} a decisão do recebimento: encaixar na agenda de hoje ou recusar.
+            </span>
+            <span className="underline underline-offset-2">Decidir</span>
+          </Link>
+        )}
         {avisarOperador && (
           <Link
             href="/painel/agenda"
