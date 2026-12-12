@@ -8,7 +8,8 @@ import { LerQR } from "@/components/LerQR";
 import { ChamarDoca } from "@/components/ChamarDoca";
 import { SeloPrioridade } from "@/components/SeloPrioridade";
 import { StatusPill } from "@/components/StatusPill";
-import { fazerCheckin, registrarSaidaEntrada } from "@/app/painel/actions";
+import { fazerCheckin, registrarChegadaAntecipada, registrarSaidaEntrada } from "@/app/painel/actions";
+import { casoPorAgendamento, lerCasosAntecipadas, quandoAgendado, type ChegadaAntecipada } from "@/lib/antecipadas";
 import { exigirPapel, podeChamarDoca } from "@/lib/papel";
 import { aguardaDocs, lerPatio } from "@/lib/patio";
 import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
@@ -90,6 +91,56 @@ function Checkin({ a, origem, foto }: { a: Agendamento; origem: string; foto: Fo
   );
 }
 
+/**
+ * Registro de chegada antecipada: veículo agendado para data futura.
+ * Não é check-in — abre o caso para o recebimento decidir o encaixe.
+ */
+function RegistroAntecipada({ a, origem, foto, rotulo }: { a: Agendamento; origem: string; foto: Foto; rotulo: string }) {
+  const semTransportadora = !nomeTransportadora(a);
+  return (
+    <form action={registrarChegadaAntecipada} className="flex flex-col gap-2">
+      <input type="hidden" name="id" value={a.id} />
+      <input type="hidden" name="origem" value={origem} />
+      {(!a.placa || !a.motorista_nome || semTransportadora) && (
+        <div className="grid grid-cols-2 gap-2">
+          {semTransportadora && (
+            <label className="rotulo col-span-2 text-sm">
+              Transportadora *
+              <input name="transportadora" required maxLength={120} autoComplete="off" className="campo" />
+            </label>
+          )}
+          {!a.placa && (
+            <label className="rotulo text-sm">
+              Placa *
+              <input
+                name="placa"
+                required
+                maxLength={8}
+                autoComplete="off"
+                placeholder="ABC1D23"
+                className="campo font-mono uppercase"
+              />
+            </label>
+          )}
+          {!a.motorista_nome && (
+            <label className="rotulo text-sm">
+              Motorista *
+              <input name="motorista_nome" required maxLength={120} autoComplete="off" className="campo" />
+            </label>
+          )}
+        </div>
+      )}
+      <CampoFoto name="foto" empresaId={foto.empresaId} rotulo="Foto do motorista" obrigatoria={foto.obrigatoria} />
+      <BotaoEnviar classe="btn min-h-14 w-full bg-amber-500 text-lg text-amber-950" pendente="Registrando…">
+        {rotulo}
+      </BotaoEnviar>
+      <p className="text-sm text-apagado">
+        O veículo não entra ainda: o recebimento decide se encaixa na agenda de hoje ou recusa.
+      </p>
+    </form>
+  );
+}
+
 function CartaoEntrada({ e, origem }: { e: Entrada; origem: string }) {
   const veiculo = e.tipo === "veiculo_sem_agendamento";
   return (
@@ -144,7 +195,8 @@ export default async function Portaria({ searchParams }: Props) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const [patio, { data, error }, { data: entradasData }, { data: perfil }, { data: unidade }] = await Promise.all([
+  const [patio, { data, error }, { data: futurosData }, casos, { data: entradasData }, { data: perfil }, { data: unidade }] =
+    await Promise.all([
     chama ? lerPatio(supabase) : Promise.resolve(null),
     // De ontem a amanhã e qualquer caminhão ainda dentro (mesmo agendado para outro dia)
     supabase
@@ -153,6 +205,18 @@ export default async function Portaria({ searchParams }: Props) {
       .in("status", ["solicitado", "confirmado", "chegou", "em_doca", "liberado", "concluido"])
       .or(`and(inicio.gte.${ontemUtc},inicio.lt.${depoisUtc}),status.in.(chegou,em_doca,liberado),and(status.eq.concluido,saiu_em.gte.${ontemUtc},saiu_em.lt.${depoisUtc})`)
       .order("inicio"),
+    // Na pesquisa, também os agendados para depois de amanhã ainda não atendidos:
+    // veículo que chegou muito adiantado aparece ao procurar placa/código/nome
+    busca
+      ? supabase
+          .from("agendamentos")
+          .select(SELECT_AGENDAMENTO)
+          .in("status", ["solicitado", "confirmado"])
+          .gte("inicio", depoisUtc)
+          .order("inicio")
+          .limit(100)
+      : Promise.resolve({ data: [] as never[] }),
+    lerCasosAntecipadas(supabase),
     // Entradas de hoje, saídas de hoje e qualquer uma que ainda não saiu
     supabase
       .from("entradas")
@@ -171,37 +235,52 @@ export default async function Portaria({ searchParams }: Props) {
   const limiteMin = (unidade?.limite_espera_min as number | undefined) ?? 300;
 
   const doDia = (iso: string) => iso >= deUtc && iso < ateUtc;
-  // Sem busca: esperados e saídas são os de hoje. Com busca: de ontem a amanhã.
+  // Sem busca: esperados e saídas são os de hoje. Com busca: de ontem em diante,
+  // incluindo os agendados para datas futuras (chegada antecipada).
   // Concluídos contam pelo dia da saída real (saiu_em), não pela data agendada:
   // um caminhão agendado para amanhã que saiu hoje aparece em "Saíram" hoje.
-  const todos = ((data ?? []) as unknown as Agendamento[]).filter(
-    (a) =>
-      ["chegou", "em_doca", "liberado"].includes(a.status) ||
-      (a.status === "concluido"
-        ? a.saiu_em
-          ? doDia(new Date(a.saiu_em).toISOString())
-          : doDia(new Date(a.inicio).toISOString())
-        : doDia(new Date(a.inicio).toISOString())) ||
-      !!busca,
-  );
+  const brutos = [...((data ?? []) as unknown as Agendamento[]), ...((futurosData ?? []) as unknown as Agendamento[])];
+  const unicos = [...new Map(brutos.map((a) => [a.id, a])).values()].sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const ehDoDia = (a: Agendamento) =>
+    ["chegou", "em_doca", "liberado"].includes(a.status) ||
+    (a.status === "concluido"
+      ? a.saiu_em
+        ? doDia(new Date(a.saiu_em).toISOString())
+        : doDia(new Date(a.inicio).toISOString())
+      : doDia(new Date(a.inicio).toISOString()));
+  const todos = unicos.filter((a) => ehDoDia(a) || !!busca);
   const entradas = (entradasData ?? []) as unknown as Entrada[];
   const agora = Date.now();
 
   const casaBusca = (...campos: (string | null | undefined)[]) => !busca || campos.some((c) => limpar(c).includes(busca));
   const agendados = todos
     .filter((a) => aba.status.includes(a.status))
-    .filter((a) => casaBusca(a.placa, a.codigo, nomeTransportadora(a), a.fornecedor));
+    .filter((a) => casaBusca(a.placa, a.codigo, nomeTransportadora(a), a.fornecedor, a.motorista_nome));
   const entradasDaAba = entradas
     .filter((e) => (aba.id === "patio" ? !e.saida_em : aba.id === "sairam" ? !!e.saida_em : false))
     .filter((e) => casaBusca(e.placa, e.pessoa_nome, e.empresa_origem, e.setor));
 
+  // Contadores das abas são sempre os do dia, mesmo durante a pesquisa
+  const doDiaLista = unicos.filter(ehDoDia);
   const contagem: Record<Aba, number> = {
-    esperados: todos.filter((a) => ABAS[0].status.includes(a.status)).length,
-    patio: todos.filter((a) => ABAS[1].status.includes(a.status)).length + entradas.filter((e) => !e.saida_em).length,
+    esperados: doDiaLista.filter((a) => ABAS[0].status.includes(a.status)).length,
+    patio: doDiaLista.filter((a) => ABAS[1].status.includes(a.status)).length + entradas.filter((e) => !e.saida_em).length,
     sairam:
-      todos.filter((a) => a.status === "concluido" && a.saiu_em && doDia(new Date(a.saiu_em).toISOString())).length +
+      doDiaLista.filter((a) => a.status === "concluido" && a.saiu_em && doDia(new Date(a.saiu_em).toISOString())).length +
       entradas.filter((e) => e.saida_em && doDia(new Date(e.saida_em).toISOString())).length,
   };
+
+  // Casos de chegada antecipada: aguardando decisão (seção própria) e o
+  // desfecho de hoje, para a portaria acompanhar sem pesquisar de novo
+  const casosMapa = casoPorAgendamento(casos);
+  const aguardando = casos.filter((c) => c.status === "aguardando");
+  const idsAguardando = aguardando.map((c) => c.agendamento_id).filter((id) => !unicos.some((a) => a.id === id));
+  const { data: aguardandoData } = idsAguardando.length
+    ? await supabase.from("agendamentos").select(SELECT_AGENDAMENTO).in("id", idsAguardando)
+    : { data: [] as never[] };
+  const agendamentoPorId = new Map(
+    [...unicos, ...((aguardandoData ?? []) as unknown as Agendamento[])].map((a) => [a.id, a]),
+  );
 
   const origem = `/painel/portaria?${new URLSearchParams({ aba: aba.id, ...(busca ? { q: busca } : {}) }).toString()}`;
 
@@ -265,12 +344,48 @@ export default async function Portaria({ searchParams }: Props) {
       )}
       <AvisoErro mensagem={params.erro ?? (error ? "Não foi possível carregar as chegadas." : undefined)} />
 
+      {aba.id === "esperados" && aguardando.length > 0 && (
+        <section aria-label="Chegadas antecipadas aguardando decisão" className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold uppercase tracking-wider text-amber-900">
+            ⏰ Chegada antecipada · aguardando decisão do recebimento · {aguardando.length}
+          </h2>
+          {aguardando.map((c) => {
+            const a = agendamentoPorId.get(c.agendamento_id);
+            return (
+              <article key={c.id} className="cartao flex flex-col gap-1 border-l-4 border-l-amber-500 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xl font-semibold tracking-wide">{c.placa ?? a?.placa ?? "—"}</span>
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950">
+                    Aguardando decisão
+                  </span>
+                </div>
+                <span className="text-sm">
+                  <span className="font-semibold">
+                    {c.transportadora_nome ?? (a ? nomeTransportadora(a) : null) ?? a?.fornecedor ?? "—"}
+                    {c.motorista_nome ? ` · ${c.motorista_nome}` : ""}
+                  </span>
+                  <span className="text-apagado">
+                    {" "}
+                    · {a?.codigo ?? ""} · agendado para {quandoAgendado(c.agendado_para)} · chegou hoje às{" "}
+                    {hora(c.registrado_em)}
+                  </span>
+                </span>
+              </article>
+            );
+          })}
+        </section>
+      )}
+
       {agendados.length === 0 && entradasDaAba.length === 0 && !error && (
         <p className="py-10 text-center text-apagado">Nenhum veículo nesta lista.</p>
       )}
 
       {agendados.map((a) => {
         const atrasado = a.status === "confirmado" && new Date(a.inicio).getTime() < agora;
+        // Agendado para data futura e ainda não atendido: chegada antecipada,
+        // sem check-in direto — quem decide o encaixe é o recebimento
+        const futuro = diaDoISO(a.inicio) > hoje && ["solicitado", "confirmado"].includes(a.status);
+        const caso: ChegadaAntecipada | undefined = casosMapa.get(a.id);
         const estadia =
           ["chegou", "em_doca", "liberado"].includes(a.status) && a.chegou_em
             ? tempoRestanteEstadia(a.chegou_em, limiteMin, agora)
@@ -292,6 +407,11 @@ export default async function Portaria({ searchParams }: Props) {
             <div className="flex items-center justify-between gap-2">
               <span className="font-mono text-xl font-semibold tracking-wide">{a.placa ?? "Placa a informar"}</span>
               <span className="flex flex-wrap justify-end gap-1">
+                {futuro && (
+                  <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950">
+                    ⏰ Antecipado
+                  </span>
+                )}
                 <SeloPrioridade prioritaria={a.prioritaria} />
                 <StatusPill status={a.status} atrasado={atrasado} />
               </span>
@@ -314,7 +434,36 @@ export default async function Portaria({ searchParams }: Props) {
               </span>
             )}
 
-            {a.status === "solicitado" && (
+            {futuro && (
+              <>
+                <p className="rounded-lg bg-amber-100 px-4 py-3 text-base font-semibold text-amber-950">
+                  Agendado para {quandoAgendado(a.inicio)} — chegou antecipado.
+                </p>
+                {caso?.status === "aguardando" ? (
+                  <p className="rounded-lg bg-chao px-4 py-3 text-sm font-semibold text-apagado">
+                    Chegada antecipada registrada às {hora(caso.registrado_em)} · aguardando a decisão do recebimento
+                    (encaixar hoje ou recusar).
+                  </p>
+                ) : (
+                  <>
+                    {caso?.status === "recusado" && (
+                      <p className="rounded-lg bg-red-50 px-4 py-3 text-sm font-semibold text-red-900">
+                        Recusado pelo recebimento{caso.decidido_em ? ` às ${hora(caso.decidido_em)}` : ""}
+                        {caso.motivo_recusa ? `: ${caso.motivo_recusa}` : ""}. O agendamento continua valendo para{" "}
+                        {quandoAgendado(a.inicio)}.
+                      </p>
+                    )}
+                    <RegistroAntecipada
+                      a={a}
+                      origem={origem}
+                      foto={foto}
+                      rotulo={caso?.status === "recusado" ? "Registrar nova chegada antecipada" : "Registrar chegada antecipada"}
+                    />
+                  </>
+                )}
+              </>
+            )}
+            {a.status === "solicitado" && !futuro && (
               <>
                 <p className="rounded-lg bg-amber-100 px-4 py-3 text-sm font-semibold text-amber-950">
                   Agendamento ainda não aprovado. Pode fazer o check-in: o operador será avisado para liberar.
@@ -327,7 +476,7 @@ export default async function Portaria({ searchParams }: Props) {
                 Aguardando liberação do operador. Avise o operador.
               </p>
             )}
-            {a.status === "confirmado" && <Checkin a={a} origem={origem} foto={foto} />}
+            {a.status === "confirmado" && !futuro && <Checkin a={a} origem={origem} foto={foto} />}
             {a.status === "chegou" &&
               !a.precisa_liberacao &&
               (patio ? (

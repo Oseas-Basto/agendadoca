@@ -38,7 +38,7 @@ export default async function Historico({ searchParams }: Props) {
   }
 
   const qs = new URLSearchParams({ de, ate, filtro, ...(busca ? { q: busca } : {}) }).toString();
-  const dentro = registros.filter((r) => !r.saida).length;
+  const dentro = registros.filter((r) => r.origem !== "antecipada" && !r.saida).length;
 
   return (
     <main className="flex max-w-5xl flex-col gap-5 p-4 sm:p-8">
@@ -115,9 +115,15 @@ export default async function Historico({ searchParams }: Props) {
                 </span>
                 <span className="text-apagado">
                   {de !== ate ? `${diaCurto(diaDoISO(r.entrada))} · ` : ""}
-                  Entrou {hora(r.entrada)}
-                  {r.saida ? ` · saiu ${hora(r.saida)} (${duracaoTexto(minutos ?? 0)})` : " · ainda dentro"}
-                  {r.destino ? ` · ${r.origem === "agendamento" ? "" : "para "}${r.destino}` : ""}
+                  {r.origem === "antecipada" ? (
+                    <>Chegou {hora(r.entrada)}{r.detalhe ? ` · ${r.detalhe}` : ""}</>
+                  ) : (
+                    <>
+                      Entrou {hora(r.entrada)}
+                      {r.saida ? ` · saiu ${hora(r.saida)} (${duracaoTexto(minutos ?? 0)})` : " · ainda dentro"}
+                      {r.destino ? ` · ${r.origem === "agendamento" ? "" : "para "}${r.destino}` : ""}
+                    </>
+                  )}
                 </span>
               </div>
             </li>

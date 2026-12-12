@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
   const supabase = await createClient();
   const registros = await lerHistorico(supabase, de, ate, (p.get("q") ?? "").slice(0, 60), filtro);
   const linhas = [
-    ["Entrada", "Saída", "Permanência (min)", "Tipo", "Placa", "Pessoa", "Empresa", "Destino", "Código"].map(celula).join(";"),
+    ["Entrada", "Saída", "Permanência (min)", "Tipo", "Placa", "Pessoa", "Empresa", "Destino", "Código", "Detalhe"].map(celula).join(";"),
     ...registros.map((r) =>
       [
         formato.format(new Date(r.entrada)),
@@ -50,6 +50,7 @@ export async function GET(req: NextRequest) {
         r.empresa,
         r.destino,
         r.codigo,
+        r.detalhe ?? "",
       ]
         .map(celula)
         .join(";"),

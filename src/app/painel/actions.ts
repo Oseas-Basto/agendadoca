@@ -192,6 +192,64 @@ export async function liberarChegada(formData: FormData) {
   redirect(origem);
 }
 
+/**
+ * Portaria registra a chegada de veículo agendado para data futura.
+ * Não é check-in: abre um caso para o recebimento decidir o encaixe.
+ */
+export async function registrarChegadaAntecipada(formData: FormData) {
+  const id = String(formData.get("id") ?? "");
+  const origem = origemSegura(formData.get("origem"));
+  const placa = String(formData.get("placa") ?? "").trim() || null;
+  const motorista = String(formData.get("motorista_nome") ?? "").trim() || null;
+  const transportadora = String(formData.get("transportadora") ?? "").trim() || null;
+  const foto = String(formData.get("foto") ?? "").trim() || null;
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("registrar_chegada_antecipada", {
+    p_agendamento: id,
+    p_placa: placa,
+    p_motorista_nome: motorista,
+    p_transportadora: transportadora,
+    p_foto: foto,
+  });
+  if (error) voltarComErro(origem, traduzirErro(error));
+
+  revalidatePath("/painel", "layout");
+  const url = new URL(origem, "http://x");
+  url.searchParams.set(
+    "aviso",
+    "Chegada antecipada registrada. Avise o operador: o recebimento decide se encaixa na agenda de hoje ou recusa o veículo.",
+  );
+  redirect(url.pathname + url.search);
+}
+
+/** Recebimento decide o caso: encaixar na agenda do dia ou recusar (agendamento mantido). */
+export async function decidirChegadaAntecipada(formData: FormData) {
+  const caso = String(formData.get("caso") ?? "");
+  const decisao = String(formData.get("decisao") ?? "");
+  const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 300) || null;
+  const origem = origemSegura(formData.get("origem"));
+  if (!caso || !["encaixar", "recusar"].includes(decisao)) voltarComErro(origem, "Ação inválida.");
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("decidir_chegada_antecipada", {
+    p_caso: caso,
+    p_decisao: decisao,
+    p_motivo: motivo,
+  });
+  if (error) voltarComErro(origem, traduzirErro(error));
+
+  revalidatePath("/painel", "layout");
+  const url = new URL(origem, "http://x");
+  url.searchParams.set(
+    "aviso",
+    data === "encaixado"
+      ? "Veículo encaixado na agenda de hoje. A portaria já pode fazer o check-in."
+      : "Veículo recusado. O agendamento continua valendo para a data original; avise a portaria.",
+  );
+  redirect(url.pathname + url.search);
+}
+
 export async function registrarSaidaEntrada(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const origem = origemSegura(formData.get("origem"));
