@@ -12,7 +12,8 @@ export const metadata = { title: "Painel de TV · AgendaDoca" };
 /**
  * Tela para a TV da portaria/pátio: quem foi chamado para qual doca, quem espera e os próximos.
  * Na fila de aguardando mostra fornecedor, motorista e placa (pedido do Oséas em 12/12/2026);
- * telefone nunca aparece.
+ * telefone nunca aparece. O rótulo da empresa é o fornecedor; a transportadora só aparece
+ * quando o agendamento não tem fornecedor (pedido do Oséas em 12/12/2026).
  */
 export default async function PainelTV() {
   await exigirPapel(["admin", "operador", "portaria"]);
@@ -75,7 +76,7 @@ export default async function PainelTV() {
                   <div className="flex min-w-0 flex-col">
                     <span className="font-mono text-5xl font-bold tracking-wider sm:text-6xl">{a.placa ?? "—"}</span>
                     <span className={`truncate text-lg ${i === 0 ? "text-black/70" : "text-white/60"}`}>
-                      {nomeTransportadora(a) ?? a.fornecedor ?? ""}
+                      {a.fornecedor || nomeTransportadora(a) || ""}
                       {desde ? ` · chamado ${haTempo(desde)}` : ""}
                     </span>
                     {critico && (
@@ -162,7 +163,7 @@ export default async function PainelTV() {
                 <li key={a.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/5 px-5 py-3 text-2xl">
                   <span className="font-mono tabular-nums">{hora(a.inicio)}</span>
                   <span className="min-w-0 flex-1 truncate px-3 text-lg text-white/70">
-                    {nomeTransportadora(a) ?? a.fornecedor ?? ""}
+                    {a.fornecedor || nomeTransportadora(a) || ""}
                   </span>
                   <span className="font-mono font-bold">{a.placa ?? ""}</span>
                 </li>
