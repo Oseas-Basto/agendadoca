@@ -9,17 +9,28 @@ import {
   criarDoca,
   criarTipo,
   excluirBloqueio,
+  excluirMotorista,
   salvarDoca,
   salvarHorarioUnidade,
+  salvarMotorista,
   salvarTipo,
   salvarUnidade,
 } from "./actions";
+import { mascararDocumento, soDigitos } from "@/lib/motoristas";
 import { CopiarLink } from "./CopiarLink";
 import { Equipe } from "./Equipe";
 
 export const metadata = { title: "Configurações · AgendaDoca" };
 
-type Props = { searchParams: Promise<{ ok?: string; erro?: string }> };
+type Props = { searchParams: Promise<{ ok?: string; erro?: string; motorista_q?: string }> };
+
+type Motorista = {
+  id: string;
+  documento: string;
+  nome: string;
+  foto: string | null;
+  ultima_utilizacao_em: string;
+};
 
 type Unidade = {
   id: string;
@@ -75,6 +86,15 @@ function quando(iso: string): string {
   }).format(new Date(iso));
 }
 
+function quandoAno(iso: string): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    timeZone: FUSO,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(new Date(iso));
+}
+
 function Secao({ id, titulo, descricao, children }: { id: string; titulo: string; descricao: string; children: React.ReactNode }) {
   return (
     <section id={id} className="flex scroll-mt-6 flex-col gap-4">
@@ -88,7 +108,7 @@ function Secao({ id, titulo, descricao, children }: { id: string; titulo: string
 }
 
 export default async function Configuracoes({ searchParams }: Props) {
-  const { ok, erro } = await searchParams;
+  const { ok, erro, motorista_q } = await searchParams;
   await exigirPapel(["admin"]);
   const supabase = await createClient();
 
@@ -133,6 +153,7 @@ export default async function Configuracoes({ searchParams }: Props) {
     { data: membrosData },
     { data: convitesData },
     { data: empresaData },
+    motoristasRes,
   ] = await Promise.all([
     supabase.from("docas").select("id, nome, operacao, ativa").eq("unidade_id", unidade.id).order("nome"),
     supabase
@@ -160,9 +181,32 @@ export default async function Configuracoes({ searchParams }: Props) {
       .gt("expira_em", new Date().toISOString())
       .order("criado_em"),
     supabase.from("empresas").select("nome").maybeSingle(),
+    // Cadastro de motoristas da portaria; se a migration 0028 ainda não
+    // rodou, a seção mostra um aviso em vez de quebrar a página
+    supabase
+      .from("motoristas_portaria")
+      .select("id, documento, nome, foto, ultima_utilizacao_em")
+      .order("ultima_utilizacao_em", { ascending: false })
+      .limit(500),
   ]);
   const membros = (membrosData ?? []) as Membro[];
   const convites = (convitesData ?? []) as Convite[];
+  const motoristasTodos = motoristasRes.error ? null : ((motoristasRes.data ?? []) as Motorista[]);
+  const buscaMotorista = (motorista_q ?? "").trim().toLowerCase();
+  const motoristas = (motoristasTodos ?? []).filter(
+    (m) =>
+      !buscaMotorista ||
+      m.nome.toLowerCase().includes(buscaMotorista) ||
+      (soDigitos(buscaMotorista) && m.documento.includes(soDigitos(buscaMotorista))),
+  );
+  const urlsFotoMotorista = new Map<string, string>();
+  const caminhosFotoMotorista = [...new Set(motoristas.map((m) => m.foto).filter((f): f is string => !!f))];
+  if (caminhosFotoMotorista.length) {
+    const { data: assinadas } = await supabase.storage
+      .from("fotos")
+      .createSignedUrls(caminhosFotoMotorista.slice(0, 300), 3600);
+    (assinadas ?? []).forEach((d) => d.path && d.signedUrl && urlsFotoMotorista.set(d.path, d.signedUrl));
+  }
   const nomeEmpresa = (empresaData?.nome as string | undefined) ?? unidade.nome;
   const docas = (docasData ?? []) as Doca[];
   const tipos = (tiposData ?? []) as Tipo[];
@@ -189,6 +233,7 @@ export default async function Configuracoes({ searchParams }: Props) {
             ["#tipos", "Tipos de carga"],
             ["#bloqueios", "Bloqueios"],
             ["#equipe", "Equipe"],
+            ["#motoristas", "Motoristas"],
           ].map(([href, nome]) => (
             <a key={href} href={href} className="btn-claro text-sm">
               {nome}
@@ -722,6 +767,91 @@ export default async function Configuracoes({ searchParams }: Props) {
         descricao="Quem acessa o painel. Administrador: tudo (aprova pedidos, agenda, cadastra contas). Planejador: agenda para os fornecedores dele. Operador: chama o caminhão para a doca e libera a doca. Portaria: check-in e checkout. Fornecedores são convidados em Fornecedores."
       >
         <Equipe membros={membros} convites={convites} nomeEmpresa={nomeEmpresa} usuarioId={user?.id ?? ""} />
+      </Secao>
+
+      {/* ------------------------------------------------------------ */}
+      <Secao
+        id="motoristas"
+        titulo="Motoristas cadastrados"
+        descricao="Quem a portaria cadastrou pelo documento (RG ou CPF) no check-in: nas próximas entregas, basta digitar o documento para carregar nome e foto. Cadastro sem uso dentro do prazo de guarda é apagado automaticamente."
+      >
+        {motoristasTodos === null ? (
+          <p className="cartao p-6 text-apagado">
+            O cadastro de motoristas ainda não está ativo neste banco. Rode a migration 0028 no Supabase para ligar.
+          </p>
+        ) : (
+          <>
+            <form action="/painel/configuracoes#motoristas" className="flex gap-2" role="search">
+              <label className="sr-only" htmlFor="motorista_q">
+                Buscar motorista por nome ou documento
+              </label>
+              <input
+                id="motorista_q"
+                name="motorista_q"
+                type="search"
+                defaultValue={motorista_q ?? ""}
+                placeholder="Buscar por nome ou documento"
+                className="campo"
+              />
+              <button className="btn-escuro min-h-12">Buscar</button>
+            </form>
+            {motoristas.length === 0 ? (
+              <p className="py-6 text-center text-apagado">
+                {buscaMotorista
+                  ? "Nenhum motorista encontrado para essa busca."
+                  : "Nenhum motorista cadastrado ainda. O cadastro nasce no check-in, quando a portaria digita o documento."}
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {motoristas.map((m) => (
+                  <li key={m.id} className="cartao flex flex-wrap items-center gap-3 p-3">
+                    {m.foto && urlsFotoMotorista.get(m.foto) ? (
+                      <img
+                        src={urlsFotoMotorista.get(m.foto)}
+                        alt={`Foto de ${m.nome}`}
+                        className="h-14 w-14 rounded-lg border border-linha object-cover"
+                      />
+                    ) : (
+                      <span
+                        className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-[#9CA3AF] text-xl"
+                        aria-hidden="true"
+                      >
+                        📷
+                      </span>
+                    )}
+                    <div className="flex min-w-40 flex-1 flex-col">
+                      <span className="font-semibold">{m.nome}</span>
+                      <span className="text-sm text-apagado">
+                        Documento <span className="font-mono">{mascararDocumento(m.documento)}</span> · última
+                        apresentação em {quandoAno(m.ultima_utilizacao_em)}
+                      </span>
+                    </div>
+                    <form action={salvarMotorista} className="flex items-end gap-2">
+                      <input type="hidden" name="id" value={m.id} />
+                      <label className="rotulo text-sm">
+                        Corrigir nome
+                        <input name="nome" defaultValue={m.nome} required maxLength={120} autoComplete="off" className="campo" />
+                      </label>
+                      <BotaoEnviar classe="btn-claro min-h-12" pendente="Salvando…">
+                        Salvar
+                      </BotaoEnviar>
+                    </form>
+                    <form action={excluirMotorista}>
+                      <input type="hidden" name="id" value={m.id} />
+                      <input type="hidden" name="nome" value={m.nome} />
+                      <BotaoEnviar
+                        classe="btn min-h-12 border border-red-300 bg-white text-red-800"
+                        pendente="Excluindo…"
+                      >
+                        Excluir cadastro
+                      </BotaoEnviar>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
       </Secao>
     </main>
   );

@@ -100,6 +100,8 @@ export type Agendamento = {
   placa: string | null;
   motorista_nome: string | null;
   motorista_whatsapp: string | null;
+  /** Caminho da foto do motorista (só algumas telas pedem esta coluna) */
+  foto_motorista?: string | null;
   observacao: string | null;
   criado_em: string;
   criado_por?: string | null;
