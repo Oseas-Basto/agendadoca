@@ -97,7 +97,10 @@ function quandoAno(iso: string): string {
 
 function Secao({ id, titulo, descricao, children }: { id: string; titulo: string; descricao: string; children: React.ReactNode }) {
   return (
-    <section id={id} className="flex scroll-mt-6 flex-col gap-4">
+    <section
+      id={id}
+      className="flex scroll-mt-24 flex-col gap-4 sm:scroll-mt-36 md:scroll-mt-48 lg:scroll-mt-36 xl:scroll-mt-24"
+    >
       <div className="flex flex-col gap-1 border-b-2 border-ink pb-2">
         <h2 className="text-xl font-semibold">{titulo}</h2>
         <p className="text-sm text-apagado">{descricao}</p>
@@ -220,27 +223,30 @@ export default async function Configuracoes({ searchParams }: Props) {
 
   return (
     <main className="flex max-w-5xl flex-col gap-10 p-4 sm:p-8">
-      <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-sm text-apagado">Unidade {unidade.nome}</span>
-          <h1 className="text-3xl font-bold tracking-tight">Configurações</h1>
-        </div>
-        <nav aria-label="Seções" className="flex flex-wrap gap-2">
-          {[
-            ["#unidade", "Link e regras"],
-            ["#horario", "Horário e capacidade"],
-            ["#docas", "Docas"],
-            ["#tipos", "Tipos de carga"],
-            ["#bloqueios", "Bloqueios"],
-            ["#equipe", "Equipe"],
-            ["#motoristas", "Motoristas"],
-          ].map(([href, nome]) => (
-            <a key={href} href={href} className="btn-claro text-sm">
-              {nome}
-            </a>
-          ))}
-        </nav>
+      <div className="flex flex-col gap-1">
+        <span className="text-sm text-apagado">Unidade {unidade.nome}</span>
+        <h1 className="text-3xl font-bold tracking-tight">Configurações</h1>
       </div>
+
+      {/* Barra fixa: os links das seções continuam visíveis ao rolar a página */}
+      <nav
+        aria-label="Seções"
+        className="sticky top-3 z-20 -mt-7 flex gap-2 overflow-x-auto rounded-xl border border-linha bg-chao/95 p-2 shadow-sm backdrop-blur print:hidden sm:flex-wrap sm:overflow-visible"
+      >
+        {[
+          ["#unidade", "Link e regras"],
+          ["#horario", "Horário e capacidade"],
+          ["#docas", "Docas"],
+          ["#tipos", "Tipos de carga"],
+          ["#bloqueios", "Bloqueios"],
+          ["#equipe", "Equipe"],
+          ["#motoristas", "Motoristas"],
+        ].map(([href, nome]) => (
+          <a key={href} href={href} className="btn-claro shrink-0 whitespace-nowrap text-sm">
+            {nome}
+          </a>
+        ))}
+      </nav>
 
       {ok && (
         <p role="status" className="rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-semibold text-green-900">
