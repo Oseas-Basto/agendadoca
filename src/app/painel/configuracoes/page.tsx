@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   criarBloqueio,
   criarDoca,
+  criarDocasEmMassa,
   criarTipo,
   excluirBloqueio,
   excluirMotorista,
@@ -602,6 +603,45 @@ export default async function Configuracoes({ searchParams }: Props) {
             </form>
           </article>
         ))}
+
+        <form action={criarDocasEmMassa} className="cartao flex flex-col gap-3 p-5">
+          <input type="hidden" name="unidade_id" value={unidade.id} />
+          <div className="flex flex-col gap-1">
+            <h3 className="font-semibold">Adicionar docas em massa</h3>
+            <p className="text-sm text-apagado">
+              Digite a quantidade e clique em adicionar. Os nomes serão criados em sequência, pulando os que já existem.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="rotulo w-40">
+              Quantidade de docas
+              <input
+                type="number"
+                name="quantidade"
+                required
+                min={1}
+                max={200}
+                step={1}
+                inputMode="numeric"
+                placeholder="Ex.: 10"
+                className="campo font-mono"
+              />
+            </label>
+            <label className="rotulo min-w-40 flex-[1_1_160px]">
+              Operação
+              <select name="operacao" defaultValue="recebimento" className="campo">
+                {OPERACOES.map(([v, n]) => (
+                  <option key={v} value={v}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <BotaoEnviar classe="btn-escuro min-h-12" pendente="Adicionando…">
+              + Adicionar docas
+            </BotaoEnviar>
+          </div>
+        </form>
 
         <form action={criarDoca} className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-5">
           <input type="hidden" name="unidade_id" value={unidade.id} />

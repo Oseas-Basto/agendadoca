@@ -146,6 +146,46 @@ export async function criarDoca(fd: FormData) {
   concluir(`${nome} criada. Ela já soma uma vaga por horário.`, "docas");
 }
 
+export async function criarDocasEmMassa(fd: FormData) {
+  const { supabase, empresaId } = await contexto();
+  const unidadeId = texto(fd, "unidade_id", 40);
+  const quantidade = Number(fd.get("quantidade"));
+  const operacao = texto(fd, "operacao", 20);
+
+  if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > 200)
+    voltar("erro", "Informe uma quantidade de docas entre 1 e 200.", "docas");
+  if (!OPERACOES_DOCA.includes(operacao)) voltar("erro", "Operação inválida.", "docas");
+
+  const { data: existentes, error: erroBusca } = await supabase
+    .from("docas")
+    .select("nome")
+    .eq("unidade_id", unidadeId);
+  if (erroBusca) erroDoBanco(erroBusca.message, erroBusca.code, "docas");
+
+  const nomesExistentes = new Set((existentes ?? []).map((d) => d.nome.trim().toLowerCase()));
+  const nomes: string[] = [];
+  let numero = (existentes ?? []).length + 1;
+  while (nomes.length < quantidade) {
+    const nome = `Doca ${numero}`;
+    numero += 1;
+    if (!nomesExistentes.has(nome.toLowerCase())) nomes.push(nome);
+  }
+
+  const { error } = await supabase.from("docas").insert(
+    nomes.map((nome) => ({ empresa_id: empresaId, unidade_id: unidadeId, nome, operacao })),
+  );
+  if (error) erroDoBanco(error.message, error.code, "docas");
+
+  concluir(
+    quantidade === 1
+      ? `${nomes[0]} criada. Ela já soma uma vaga por horário.`
+      : quantidade <= 10
+        ? `${quantidade} docas criadas: ${nomes.join(", ")}. Elas já somam vagas por horário.`
+        : `${quantidade} docas criadas, começando em ${nomes[0]} e terminando em ${nomes[nomes.length - 1]}. Elas já somam vagas por horário.`,
+    "docas",
+  );
+}
+
 export async function salvarDoca(fd: FormData) {
   const { supabase } = await contexto();
   const nome = texto(fd, "nome", 60);
