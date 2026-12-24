@@ -179,7 +179,7 @@ export default function Inicio() {
     <div className="bg-ceu text-noite">
       <header className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-8">
         <Link href="/" className="flex items-center gap-2.5" aria-label="AgendaDoca, página inicial">
-          <Logo classe="bg-aco" />
+          <Logo />
           <span className="font-display text-xl font-bold tracking-tight">AgendaDoca</span>
         </Link>
         <nav aria-label="Principal" className="flex items-center gap-2 sm:gap-3">
@@ -273,7 +273,7 @@ export default function Inicio() {
           </div>
         </section>
 
-        <section className="bg-noite text-white">
+        <section className="fundo-marca text-white">
           <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-16 sm:px-8 sm:py-20 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <h2 className="max-w-xl font-display text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
@@ -301,7 +301,7 @@ export default function Inicio() {
         </section>
       </main>
 
-      <footer className="bg-noite text-sm text-gelo">
+      <footer className="fundo-marca text-sm text-gelo">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-6 sm:px-8">
           <span>AgendaDoca</span>
           <Link href="/agendar/cd-principal" className="hover:text-white">

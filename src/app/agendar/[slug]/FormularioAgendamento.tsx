@@ -168,7 +168,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
           </svg>
         </span>
         <h1 className="text-2xl font-bold">{unidade.aprovacao_automatica ? "Agendamento confirmado" : "Solicitação enviada"}</h1>
-        <p className="text-base text-[#3E4C55]">
+        <p className="text-base text-[#475467]">
           {unidade.aprovacao_automatica ? "O horário está reservado." : "O armazém vai analisar o pedido."}
           {escolha.motoristaId
             ? " Mostre o código (ou o QR code em Meus agendamentos) na portaria."
@@ -177,7 +177,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
         <div className="cartao flex w-full flex-col gap-1 p-5">
           <span className="text-sm text-apagado">Código para a portaria</span>
           <span className="font-mono text-3xl font-semibold tracking-wide">{codigo}</span>
-          <span className="text-sm text-[#3E4C55]">{resumo}</span>
+          <span className="text-sm text-[#475467]">{resumo}</span>
           {unidade.aviso_chegada && (
             <p className="mt-3 rounded-lg bg-amber-100 px-4 py-3 text-base font-semibold text-amber-950" role="note">
               {unidade.aviso_chegada}
@@ -200,19 +200,19 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
     return (
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col items-center gap-3 px-4 py-12 text-center">
         <h1 className="text-2xl font-bold">Agendamentos fechados</h1>
-        <p className="text-[#3E4C55]">Esta unidade ainda não abriu horários para agendamento. Fale com o armazém.</p>
+        <p className="text-[#475467]">Esta unidade ainda não abriu horários para agendamento. Fale com o armazém.</p>
       </main>
     );
   }
 
   return (
     <>
-      <div className="bg-ink px-4 pb-4">
+      <div className="fundo-marca px-4 pb-4">
         <ol className="mx-auto flex max-w-lg gap-2" aria-label={`Etapa ${etapa} de 3`}>
           {ETAPAS.map((nome, i) => (
             <li key={nome} className="flex flex-1 flex-col gap-1.5">
-              <span className={`h-1 rounded ${i < etapa ? "bg-marca" : "bg-[#3E4C55]"}`} />
-              <span className={`text-xs ${i + 1 === etapa ? "font-semibold text-white" : "text-[#B6C4CE]"}`}>
+              <span className={`h-1 rounded ${i < etapa ? "bg-white" : "bg-white/30"}`} />
+              <span className={`text-xs ${i + 1 === etapa ? "font-semibold text-white" : "text-[#BFDBFE]"}`}>
                 {nome}
               </span>
             </li>
@@ -239,7 +239,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
                   aria-pressed={operacao === valor}
                   onClick={() => setOperacao(valor)}
                   className={`flex min-h-16 flex-col items-center justify-center rounded-xl text-base font-semibold ${
-                    operacao === valor ? "border-2 border-marca bg-marca-claro text-noite" : "border border-[#BCC9D4] bg-white"
+                    operacao === valor ? "border-2 border-marca bg-marca-claro text-noite" : "border border-[#CBD5E1] bg-white"
                   }`}
                 >
                   {titulo}
@@ -265,7 +265,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
                 />
               </label>
               {duracao !== null && (
-                <p className="self-end pb-3 text-sm text-[#3E4C55]" aria-live="polite">
+                <p className="self-end pb-3 text-sm text-[#475467]" aria-live="polite">
                   Tempo estimado: <b>{duracaoTexto(duracao)}</b>
                 </p>
               )}
@@ -283,7 +283,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
                   aria-pressed={tipoId === t.id}
                   onClick={() => setTipoId(t.id)}
                   className={`flex min-h-[52px] items-center justify-between rounded-xl px-4 py-3 text-left ${
-                    tipoId === t.id ? "border-2 border-marca bg-marca-claro" : "border border-[#BCC9D4] bg-white"
+                    tipoId === t.id ? "border-2 border-marca bg-marca-claro" : "border border-[#CBD5E1] bg-white"
                   }`}
                 >
                   <span className="font-semibold">{t.nome}</span>
@@ -307,7 +307,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
                     aria-pressed={ativo}
                     onClick={() => setDia(d)}
                     className={`flex min-h-16 min-w-16 flex-col items-center justify-center rounded-xl ${
-                      ativo ? "border-2 border-marca bg-marca-claro text-noite" : "border border-[#BCC9D4] bg-white"
+                      ativo ? "border-2 border-marca bg-marca-claro text-noite" : "border border-[#CBD5E1] bg-white"
                     }`}
                   >
                     <span className="text-xs">{p.semana}</span>
@@ -324,7 +324,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
             {horarios === null ? (
               <p className="py-6 text-center text-apagado">Carregando horários…</p>
             ) : horarios.length === 0 ? (
-              <p className="cartao p-5 text-center text-[#3E4C55]">Nenhum horário livre neste dia. Tente outro dia.</p>
+              <p className="cartao p-5 text-center text-[#475467]">Nenhum horário livre neste dia. Tente outro dia.</p>
             ) : (
               <div role="group" aria-label="Horário" className="grid grid-cols-3 gap-2">
                 {horarios.map((h) => (
@@ -334,7 +334,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
                     aria-pressed={inicio === h.inicio}
                     onClick={() => setInicio(h.inicio)}
                     className={`min-h-12 rounded-lg font-mono text-[15px] font-semibold ${
-                      inicio === h.inicio ? "bg-marca text-white" : "border border-[#BCC9D4] bg-white"
+                      inicio === h.inicio ? "bg-marca text-white" : "border border-[#CBD5E1] bg-white"
                     }`}
                   >
                     {hora(h.inicio)}
@@ -372,7 +372,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
             </label>
             <div className="cartao flex flex-col gap-1 p-4 text-sm">
               <span className="font-semibold">Resumo</span>
-              <span className="text-[#3E4C55]">{resumo}</span>
+              <span className="text-[#475467]">{resumo}</span>
             </div>
           </>
         )}
