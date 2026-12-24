@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AvisoErro } from "@/components/AvisoErro";
 import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { exigirPapel } from "@/lib/papel";
@@ -14,7 +15,7 @@ import {
   salvarFornecedor,
 } from "./actions";
 
-type Props = { searchParams: Promise<{ ok?: string; erro?: string }> };
+type Props = { searchParams: Promise<{ ok?: string; erro?: string; q?: string; editar?: string }> };
 
 type Fornecedor = {
   id: string;
@@ -36,6 +37,18 @@ function cnpjFormatado(c: string) {
   return c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
 }
 
+function normalizar(texto: string) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function Selo({ children, classe = "bg-chao text-apagado" }: { children: React.ReactNode; classe?: string }) {
+  return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${classe}`}>{children}</span>;
+}
+
 function SelectPlanejador({ planejadores, valor }: { planejadores: Planejador[]; valor?: string | null }) {
   return (
     <select name="planejador_id" defaultValue={valor ?? ""} className="campo">
@@ -50,7 +63,8 @@ function SelectPlanejador({ planejadores, valor }: { planejadores: Planejador[];
 }
 
 export default async function Fornecedores({ searchParams }: Props) {
-  const { ok, erro } = await searchParams;
+  const { ok, erro, q, editar } = await searchParams;
+  const busca = (q ?? "").trim().slice(0, 120);
   await exigirPapel(["admin"]);
   const supabase = await createClient();
 
@@ -110,14 +124,33 @@ export default async function Fornecedores({ searchParams }: Props) {
     }
   }
 
+  const nomePlanejador = new Map(planejadores.map((p) => [p.id, p.nome]));
+  const termo = normalizar(busca);
+  const termoDigitos = busca.replace(/\D/g, "");
+  const fornecedoresVisiveis = fornecedores.filter((f) => {
+    if (!termo) return true;
+    const texto = normalizar(
+      [f.nome, f.email_acesso ?? "", f.planejador_id ? (nomePlanejador.get(f.planejador_id) ?? "") : ""].join(" "),
+    );
+    return texto.includes(termo) || (!!termoDigitos && f.cnpj.includes(termoDigitos));
+  });
+  const hrefFornecedor = (id: string | null) => {
+    const params = new URLSearchParams();
+    if (busca) params.set("q", busca);
+    if (id) params.set("editar", id);
+    const query = params.toString();
+    return `/painel/fornecedores${query ? `?${query}` : ""}${id ? `#fornecedor-${id}` : ""}`;
+  };
+
   return (
     <main className="flex max-w-4xl flex-col gap-6 p-4 sm:p-8">
       <div className="flex flex-col gap-1">
         <span className="text-sm text-apagado">Quem pode agendar entregas e retiradas</span>
         <h1 className="text-3xl font-bold tracking-tight">Fornecedores</h1>
         <p className="text-sm text-apagado">
-          Cadastre o fornecedor com o e-mail de acesso e gere o link permanente: ele abre o link e entra com o código
-          enviado a esse e-mail, sem senha. O convite com senha continua disponível como alternativa.
+          Caminho recomendado: cadastre o fornecedor com o e-mail de acesso e gere o <b>link permanente</b>. Ele abre o
+          link e entra com o código enviado a esse e-mail, sem senha. O convite com senha fica como alternativa dentro
+          de cada fornecedor.
         </p>
       </div>
 
@@ -130,11 +163,17 @@ export default async function Fornecedores({ searchParams }: Props) {
 
       {planejadores.length === 0 && (
         <p className="rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-950">
-          Nenhum planejador cadastrado ainda. Convide em Configurações → Equipe com o papel “Planejador de materiais”.
+          Nenhum planejador cadastrado ainda.{" "}
+          <Link href="/painel/configuracoes#equipe" className="font-semibold underline underline-offset-2">
+            Convidar em Configurações → Equipe
+          </Link>{" "}
+          com o papel “Planejador de materiais”.
         </p>
       )}
 
-      <form action={criarFornecedor} className="grid grid-cols-1 gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-5 sm:grid-cols-3">
+      <details open={fornecedores.length === 0} className="cartao p-5">
+        <summary className="cursor-pointer text-base font-semibold">＋ Cadastrar novo fornecedor</summary>
+        <form action={criarFornecedor} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="rotulo">
           Novo fornecedor
           <input name="nome" required maxLength={120} placeholder="Razão social ou nome" className="campo" />
@@ -156,15 +195,114 @@ export default async function Fornecedores({ searchParams }: Props) {
             + Cadastrar fornecedor
           </BotaoEnviar>
         </div>
-      </form>
+        </form>
+      </details>
 
-      {fornecedores.length === 0 && <p className="cartao p-6 text-center text-apagado">Nenhum fornecedor cadastrado.</p>}
+      {fornecedores.length > 0 && (
+        <form action="/painel/fornecedores" className="flex flex-wrap items-end gap-2">
+          <label className="rotulo min-w-56 flex-1">
+            Buscar fornecedor
+            <input
+              type="search"
+              name="q"
+              defaultValue={busca}
+              placeholder="Nome, CNPJ, e-mail ou planejador"
+              className="campo"
+            />
+          </label>
+          <button type="submit" className="btn-escuro min-h-12">
+            Buscar
+          </button>
+          {busca && (
+            <Link href="/painel/fornecedores" className="btn-claro min-h-12">
+              Limpar
+            </Link>
+          )}
+        </form>
+      )}
 
-      {fornecedores.map((f) => {
+      {fornecedores.length === 0 ? (
+        <p className="cartao p-6 text-center text-apagado">
+          Nenhum fornecedor cadastrado ainda. Use “Cadastrar novo fornecedor” acima para começar.
+        </p>
+      ) : (
+        <p className="text-sm text-apagado" role="status">
+          {busca
+            ? `${fornecedoresVisiveis.length} ${fornecedoresVisiveis.length === 1 ? "fornecedor encontrado" : "fornecedores encontrados"} para “${busca}”.`
+            : `${fornecedores.length} ${fornecedores.length === 1 ? "fornecedor cadastrado" : "fornecedores cadastrados"}. Abra um por vez em “Editar”.`}
+        </p>
+      )}
+      {fornecedores.length > 0 && fornecedoresVisiveis.length === 0 && (
+        <p className="cartao p-6 text-center text-apagado">
+          Nenhum fornecedor com esse termo. Confira a escrita ou limpe a busca.
+        </p>
+      )}
+
+      {fornecedoresVisiveis.map((f) => {
         const daqui = usuarios.filter((u) => u.fornecedor_id === f.id);
         const pendentes = convites.filter((c) => c.fornecedor_id === f.id);
+        const aberto = editar === f.id;
+        const planejadorNome = f.planejador_id ? nomePlanejador.get(f.planejador_id) : null;
         return (
-          <article key={f.id} className={`cartao flex flex-col gap-4 p-5 ${f.ativo ? "" : "opacity-75"}`}>
+          <article
+            key={f.id}
+            id={`fornecedor-${f.id}`}
+            className={`cartao flex scroll-mt-24 flex-col gap-4 p-5 ${f.ativo ? "" : "opacity-75"}`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-1">
+                <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{f.nome}</h2>
+                <p className="text-sm text-apagado">
+                  <span className="font-mono">{cnpjFormatado(f.cnpj)}</span>
+                  {planejadorNome ? ` · Planejador: ${planejadorNome}` : " · Sem planejador responsável"}
+                  {f.email_acesso ? (
+                    <>
+                      {" · "}
+                      <span className="[overflow-wrap:anywhere]">{f.email_acesso}</span>
+                    </>
+                  ) : (
+                    " · Sem e-mail de acesso"
+                  )}
+                </p>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {f.ativo ? (
+                    <Selo classe="bg-green-100 text-green-900">Ativo</Selo>
+                  ) : (
+                    <Selo classe="bg-red-100 text-red-900">Inativo</Selo>
+                  )}
+                  {linkAtivoDesde.has(f.id) ? (
+                    <Selo classe="bg-blue-100 text-blue-900">Link ativo</Selo>
+                  ) : (
+                    <Selo>Sem link</Selo>
+                  )}
+                  {!f.planejador_id && <Selo classe="bg-amber-100 text-amber-950">Sem planejador</Selo>}
+                  {!f.email_acesso && <Selo classe="bg-amber-100 text-amber-950">Sem e-mail de acesso</Selo>}
+                  {f.bloqueado ? (
+                    <Selo classe="bg-red-100 text-red-900">Bloqueado por faltas</Selo>
+                  ) : f.faltas > 0 ? (
+                    <Selo classe="bg-amber-100 text-amber-950">
+                      {f.faltas} {f.faltas === 1 ? "falta" : "faltas"}
+                    </Selo>
+                  ) : null}
+                  {daqui.length > 0 && (
+                    <Selo>
+                      {daqui.length} {daqui.length === 1 ? "usuário com senha" : "usuários com senha"}
+                    </Selo>
+                  )}
+                  {pendentes.length > 0 && (
+                    <Selo classe="bg-amber-100 text-amber-950">
+                      {pendentes.length} {pendentes.length === 1 ? "convite pendente" : "convites pendentes"}
+                    </Selo>
+                  )}
+                </div>
+              </div>
+              <Link href={hrefFornecedor(aberto ? null : f.id)} className={aberto ? "btn-claro" : "btn-escuro"}>
+                {aberto ? "Fechar" : "Editar"}
+              </Link>
+            </div>
+
+            {aberto && (
+              <>
             <form action={salvarFornecedor} className="flex flex-wrap items-end gap-3">
               <input type="hidden" name="id" value={f.id} />
               <label className="rotulo min-w-48 flex-[3_1_220px]">
@@ -191,7 +329,7 @@ export default async function Fornecedores({ searchParams }: Props) {
                 <input type="checkbox" name="ativo" defaultChecked={f.ativo} className="h-5 w-5 accent-marca" />
                 Ativo
               </label>
-              <BotaoEnviar classe="btn-claro min-h-12">Salvar</BotaoEnviar>
+              <BotaoEnviar classe="btn-claro min-h-12">Salvar alterações</BotaoEnviar>
             </form>
 
             {(f.faltas > 0 || f.bloqueado) && (
@@ -213,9 +351,9 @@ export default async function Fornecedores({ searchParams }: Props) {
               </div>
             )}
 
-            <div className="flex flex-col gap-2 border-t border-[#ECEEEA] pt-3">
+            <div className="flex flex-col gap-2 border-t border-linha pt-3">
               <h3 className="text-sm font-semibold uppercase tracking-wider text-apagado">
-                Link permanente de acesso (código por e-mail)
+                Link permanente de acesso — recomendado (código por e-mail)
               </h3>
               <LinkFornecedor
                 fornecedorId={f.id}
@@ -228,8 +366,14 @@ export default async function Fornecedores({ searchParams }: Props) {
               />
             </div>
 
-            <div className="flex flex-col gap-2 border-t border-[#ECEEEA] pt-3">
-              <h3 className="text-sm font-semibold uppercase tracking-wider text-apagado">Acesso com senha (convite)</h3>
+            <details className="border-t border-linha pt-3">
+              <summary className="cursor-pointer text-sm font-semibold uppercase tracking-wider text-apagado">
+                Acesso com senha — alternativa (convite)
+                {daqui.length + pendentes.length > 0
+                  ? ` · ${daqui.length} ${daqui.length === 1 ? "usuário" : "usuários"}, ${pendentes.length} ${pendentes.length === 1 ? "convite pendente" : "convites pendentes"}`
+                  : ""}
+              </summary>
+              <div className="mt-3 flex flex-col gap-2">
               {daqui.length === 0 && pendentes.length === 0 && (
                 <p className="text-sm text-apagado">Ninguém deste fornecedor tem acesso ainda.</p>
               )}
@@ -256,18 +400,27 @@ export default async function Fornecedores({ searchParams }: Props) {
                 </div>
               ))}
               {pendentes.map((c) => (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[#9CA3AF] p-3">
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-[#93C5FD] p-3">
                   <span className="text-sm [overflow-wrap:anywhere]">
                     Convite pendente · <b>{c.email}</b>
                   </span>
                   <div className="flex flex-wrap gap-2">
                     <CopiarConvite token={c.token} empresa={nomeEmpresa} fornecedor />
-                    <form action={cancelarConviteFornecedor}>
-                      <input type="hidden" name="id" value={c.id} />
-                      <BotaoEnviar classe="btn border border-red-700 bg-white text-sm text-red-800" pendente="…">
-                        Cancelar
-                      </BotaoEnviar>
-                    </form>
+                    <details className="relative">
+                      <summary className="btn cursor-pointer list-none border border-red-700 bg-white text-sm text-red-800 hover:bg-red-50">
+                        Cancelar convite…
+                      </summary>
+                      <form
+                        action={cancelarConviteFornecedor}
+                        className="absolute right-0 z-10 mt-2 flex w-64 flex-col gap-2 rounded-xl border border-linha bg-white p-3 shadow-lg"
+                      >
+                        <input type="hidden" name="id" value={c.id} />
+                        <span className="text-sm">O convite para {c.email} vai parar de funcionar. Confirmar?</span>
+                        <BotaoEnviar classe="btn bg-red-700 text-sm text-white" pendente="Cancelando…">
+                          Sim, cancelar
+                        </BotaoEnviar>
+                      </form>
+                    </details>
                   </div>
                 </div>
               ))}
@@ -281,7 +434,10 @@ export default async function Fornecedores({ searchParams }: Props) {
                   Criar convite
                 </BotaoEnviar>
               </form>
-            </div>
+              </div>
+            </details>
+              </>
+            )}
           </article>
         );
       })}
