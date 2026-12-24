@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { diaLongo, hojeISO, hora, partesDoDia, somarDias } from "@/lib/datas";
+import { diaLongo, hojeISO, hora, partesDoDia } from "@/lib/datas";
 import { feriadoNacional } from "@/lib/feriados";
 import { duracaoEstimada, duracaoTexto, type Horario, type Operacao, type UnidadePublica } from "@/lib/tipos";
 import { EscolhaMotorista, salvarMemoria, type Escolha } from "./EscolhaMotorista";
@@ -11,7 +11,6 @@ import { NotasUpload, notasParaEnvio, problemaNasNotas, type ItemUpload } from "
 
 type Props = { slug: string; unidade: UnidadePublica; empresaId: string; fornecedorId: string };
 
-const DIAS_VISIVEIS = 14;
 const ETAPAS = ["Carga", "Horário", "Motorista"];
 
 function placaLimpa(s: string) {
@@ -20,31 +19,30 @@ function placaLimpa(s: string) {
 
 
 function CalendarioMes({
-  dias,
+  mes,
+  aoMudarMes,
   dia,
   horariosPorDia,
   aoEscolher,
 }: {
-  dias: string[];
+  mes: string;
+  aoMudarMes: (mes: string) => void;
   dia: string;
   horariosPorDia: Record<string, Horario[] | null>;
   aoEscolher: (dia: string) => void;
 }) {
-  const meses = useMemo(() => [...new Set(dias.map((d) => d.slice(0, 7)))], [dias]);
-  const [mes, setMes] = useState(dia.slice(0, 7));
-
-  useEffect(() => {
-    setMes(dia.slice(0, 7));
-  }, [dia]);
-
-  const indiceMes = Math.max(0, meses.indexOf(mes));
-  const mesAtual = meses[indiceMes] ?? meses[0];
+  const hoje = hojeISO();
+  const mesAtual = mes < hoje.slice(0, 7) ? hoje.slice(0, 7) : mes;
   const [ano, numeroMes] = mesAtual.split("-").map(Number);
   const primeiro = new Date(Date.UTC(ano, numeroMes - 1, 1));
   const diasNoMes = new Date(Date.UTC(ano, numeroMes, 0)).getUTCDate();
   const vazios = primeiro.getUTCDay();
   const titulo = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" }).format(primeiro);
-  const hoje = hojeISO();
+
+  function somarMes(delta: number) {
+    const d = new Date(Date.UTC(ano, numeroMes - 1 + delta, 1));
+    aoMudarMes(d.toISOString().slice(0, 7));
+  }
 
   return (
     <aside className="cartao flex flex-col gap-3 p-4 xl:absolute xl:left-[calc(100%+24px)] xl:top-0 xl:w-80" aria-label="Calendário do mês">
@@ -52,8 +50,8 @@ function CalendarioMes({
         <button
           type="button"
           aria-label="Mês anterior"
-          disabled={indiceMes === 0}
-          onClick={() => setMes(meses[indiceMes - 1])}
+          disabled={mesAtual <= hoje.slice(0, 7)}
+          onClick={() => somarMes(-1)}
           className="flex h-10 w-10 items-center justify-center rounded-lg border border-linha text-lg font-bold disabled:opacity-30"
         >
           ‹
@@ -62,9 +60,8 @@ function CalendarioMes({
         <button
           type="button"
           aria-label="Próximo mês"
-          disabled={indiceMes >= meses.length - 1}
-          onClick={() => setMes(meses[indiceMes + 1])}
-          className="flex h-10 w-10 items-center justify-center rounded-lg border border-linha text-lg font-bold disabled:opacity-30"
+          onClick={() => somarMes(1)}
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-linha text-lg font-bold"
         >
           ›
         </button>
@@ -83,7 +80,7 @@ function CalendarioMes({
         {Array.from({ length: diasNoMes }, (_, i) => {
           const numero = i + 1;
           const data = `${mesAtual}-${String(numero).padStart(2, "0")}`;
-          const naJanela = dias.includes(data);
+          const passado = data < hoje;
           const horariosDia = horariosPorDia[data];
           const temHorario = !!horariosDia && horariosDia.length > 0;
           const feriado = feriadoNacional(data);
@@ -92,25 +89,25 @@ function CalendarioMes({
             <button
               key={data}
               type="button"
-              disabled={!naJanela}
+              disabled={passado}
               aria-pressed={selecionado}
-              aria-label={`${numero} de ${titulo}${feriado ? `, feriado nacional: ${feriado}, fechado` : naJanela ? (horariosDia === null || horariosDia === undefined ? ", carregando horários" : temHorario ? ", com horário livre" : ", sem horário livre") : ", fora do período de agendamento"}`}
-              title={feriado ? `Feriado nacional: ${feriado}` : undefined}
+              aria-label={`${numero} de ${titulo}${passado ? ", já passou" : feriado ? `, feriado nacional: ${feriado}, fechado` : horariosDia === null || horariosDia === undefined ? ", carregando horários" : temHorario ? ", com horário livre" : ", sem horário livre"}`}
+              title={feriado && !passado ? `Feriado nacional: ${feriado}` : undefined}
               onClick={() => aoEscolher(data)}
               className={`relative flex min-h-11 flex-col items-center justify-center rounded-lg text-sm font-semibold ${
                 selecionado
                   ? "bg-marca text-white"
-                  : naJanela
-                    ? temHorario
+                  : passado
+                    ? "text-apagado/40"
+                    : temHorario
                       ? "bg-marca-claro text-noite hover:border hover:border-marca"
                       : "bg-chao text-apagado"
-                    : "text-apagado/40"
               } ${data === hoje && !selecionado ? "ring-2 ring-inset ring-marca" : ""}`}
             >
               {numero}
-              {feriado ? (
+              {!passado && feriado ? (
                 <span className={`absolute bottom-1 h-1.5 w-1.5 rounded-full ${selecionado ? "bg-white" : "bg-red-600"}`} />
-              ) : naJanela && temHorario ? (
+              ) : !passado && temHorario ? (
                 <span className={`absolute bottom-1 h-1.5 w-1.5 rounded-full ${selecionado ? "bg-white" : "bg-green-600"}`} />
               ) : null}
             </button>
@@ -125,7 +122,7 @@ function CalendarioMes({
         <span className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-red-600" /> Feriado nacional (fechado)
         </span>
-        <span>Você pode agendar nos próximos {dias.length} dias.</span>
+        <span>Você pode agendar em qualquer data futura.</span>
       </div>
     </aside>
   );
@@ -133,10 +130,7 @@ function CalendarioMes({
 
 export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }: Props) {
   const supabase = useMemo(() => createClient(), []);
-  const dias = useMemo(() => {
-    const hoje = hojeISO();
-    return Array.from({ length: DIAS_VISIVEIS }, (_, i) => somarDias(hoje, i));
-  }, []);
+  const hoje = useMemo(() => hojeISO(), []);
 
   const [etapa, setEtapa] = useState(1);
   const [erro, setErro] = useState<string | null>(null);
@@ -152,8 +146,10 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
   const [paletes, setPaletes] = useState("");
 
   // Etapa 2
-  const [dia, setDia] = useState(dias[0]);
+  const [dia, setDia] = useState(hoje);
+  const [mes, setMes] = useState(hoje.slice(0, 7));
   const [horariosPorDia, setHorariosPorDia] = useState<Record<string, Horario[] | null>>({});
+  const chaveHorarios = useRef("");
   const horarios = horariosPorDia[dia] ?? null;
   const [inicio, setInicio] = useState<string | null>(null);
 
@@ -165,12 +161,27 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
   const qtdPaletes = paletes === "" ? null : Number(paletes);
   const duracao = tipo ? duracaoEstimada(tipo.duracao_min, Number(tipo.minutos_por_palete ?? 0), qtdPaletes) : null;
 
+  // Sem prazo máximo: carrega os horários do mês que está no calendário
+  // (pontinhos verdes) e guarda os meses já carregados.
   useEffect(() => {
     if (etapa !== 2 || !tipoId) return;
     let cancelado = false;
-    setHorariosPorDia(Object.fromEntries(dias.map((d) => [d, null])));
+    const [ano, numeroMes] = mes.split("-").map(Number);
+    const diasNoMes = new Date(Date.UTC(ano, numeroMes, 0)).getUTCDate();
+    const diasMes = Array.from({ length: diasNoMes }, (_, i) =>
+      `${mes}-${String(i + 1).padStart(2, "0")}`).filter((d) => d >= hoje);
+    const chave = `${tipoId}|${operacao}|${qtdPaletes}`;
+    if (chaveHorarios.current !== chave) {
+      chaveHorarios.current = chave;
+      setHorariosPorDia(Object.fromEntries(diasMes.map((d) => [d, null])));
+    } else {
+      setHorariosPorDia((atual) => ({
+        ...atual,
+        ...Object.fromEntries(diasMes.filter((d) => !(d in atual)).map((d) => [d, null])),
+      }));
+    }
     Promise.all(
-      dias.map(async (d) => {
+      diasMes.map(async (d) => {
         const { data, error } = await supabase.rpc("horarios_livres", {
           p_slug: slug,
           p_dia: d,
@@ -182,22 +193,25 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
       }),
     ).then((resultados) => {
       if (cancelado) return;
-      const porDia = Object.fromEntries(resultados.map((r) => [r.dia, r.lista]));
-      setHorariosPorDia(porDia);
       if (resultados.some((r) => r.erro)) {
         setErro("Não foi possível carregar os horários. Tente de novo.");
         setInicio(null);
         return;
       }
+      setHorariosPorDia((atual) => ({
+        ...atual,
+        ...Object.fromEntries(resultados.map((r) => [r.dia, r.lista])),
+      }));
       // Mantém o horário escolhido se ele ainda estiver livre (ex.: ao voltar da etapa 3)
-      setInicio((atual) => (porDia[dia]?.some((h) => h.inicio === atual) ? atual : null));
+      setInicio((atual) => {
+        const lista = resultados.find((r) => r.dia === dia)?.lista;
+        return lista?.some((h) => h.inicio === atual) ? atual : atual && !lista ? atual : null;
+      });
     });
     return () => {
       cancelado = true;
     };
-    // dia fica fora: trocar o dia só troca a lista já carregada da janela inteira.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [etapa, dias, tipoId, operacao, qtdPaletes, slug, supabase]);
+  }, [etapa, mes, hoje, tipoId, operacao, qtdPaletes, slug, supabase, dia]);
 
   function validarEtapa(): string | null {
     if (etapa === 1) {
@@ -421,7 +435,7 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
               agendamento com {unidade.antecedencia_min_h} h de antecedência
             </p>
             <div className="relative flex flex-col gap-6">
-              <CalendarioMes dias={dias} dia={dia} horariosPorDia={horariosPorDia} aoEscolher={setDia} />
+              <CalendarioMes mes={mes} aoMudarMes={setMes} dia={dia} horariosPorDia={horariosPorDia} aoEscolher={setDia} />
 
             {horarios === null ? (
               <p className="py-6 text-center text-apagado">Carregando horários…</p>
