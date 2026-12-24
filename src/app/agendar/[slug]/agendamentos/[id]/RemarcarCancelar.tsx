@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { diaDoISO, hojeISO, hora } from "@/lib/datas";
+import { feriadoNacional } from "@/lib/feriados";
 import type { Horario } from "@/lib/tipos";
 
 type Props = {
@@ -152,7 +153,7 @@ export function RemarcarCancelar({ slug, agendamentoId, inicio, qtdPaletes, apro
         ) : horarios === null ? (
           <p className="text-sm text-apagado">Carregando horários…</p>
         ) : horarios.length === 0 ? (
-          <p className="text-sm">Nenhum horário livre neste dia. Tente outro dia.</p>
+          <p className="text-sm">{feriadoNacional(dia) ? `Feriado nacional (${feriadoNacional(dia)}): unidade fechada neste dia. Escolha outro dia.` : "Nenhum horário livre neste dia. Tente outro dia."}</p>
         ) : (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2">
             {horarios.map((h) => (

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { diaLongo, hojeISO, hora, partesDoDia, somarDias } from "@/lib/datas";
+import { feriadoNacional } from "@/lib/feriados";
 import { duracaoEstimada, duracaoTexto, type Horario, type Operacao, type UnidadePublica } from "@/lib/tipos";
 import { EscolhaMotorista, salvarMemoria, type Escolha } from "./EscolhaMotorista";
 import { NotasUpload, notasParaEnvio, problemaNasNotas, type ItemUpload } from "./NotasUpload";
@@ -85,6 +86,7 @@ function CalendarioMes({
           const naJanela = dias.includes(data);
           const horariosDia = horariosPorDia[data];
           const temHorario = !!horariosDia && horariosDia.length > 0;
+          const feriado = feriadoNacional(data);
           const selecionado = data === dia;
           return (
             <button
@@ -92,7 +94,8 @@ function CalendarioMes({
               type="button"
               disabled={!naJanela}
               aria-pressed={selecionado}
-              aria-label={`${numero} de ${titulo}${naJanela ? (horariosDia === null || horariosDia === undefined ? ", carregando horários" : temHorario ? ", com horário livre" : ", sem horário livre") : ", fora do período de agendamento"}`}
+              aria-label={`${numero} de ${titulo}${feriado ? `, feriado nacional: ${feriado}, fechado` : naJanela ? (horariosDia === null || horariosDia === undefined ? ", carregando horários" : temHorario ? ", com horário livre" : ", sem horário livre") : ", fora do período de agendamento"}`}
+              title={feriado ? `Feriado nacional: ${feriado}` : undefined}
               onClick={() => aoEscolher(data)}
               className={`relative flex min-h-11 flex-col items-center justify-center rounded-lg text-sm font-semibold ${
                 selecionado
@@ -105,9 +108,11 @@ function CalendarioMes({
               } ${data === hoje && !selecionado ? "ring-2 ring-inset ring-marca" : ""}`}
             >
               {numero}
-              {naJanela && temHorario && (
+              {feriado ? (
+                <span className={`absolute bottom-1 h-1.5 w-1.5 rounded-full ${selecionado ? "bg-white" : "bg-red-600"}`} />
+              ) : naJanela && temHorario ? (
                 <span className={`absolute bottom-1 h-1.5 w-1.5 rounded-full ${selecionado ? "bg-white" : "bg-green-600"}`} />
-              )}
+              ) : null}
             </button>
           );
         })}
@@ -116,6 +121,9 @@ function CalendarioMes({
       <div className="flex flex-col gap-1 border-t border-linha pt-3 text-xs text-apagado">
         <span className="flex items-center gap-2">
           <span className="h-2 w-2 rounded-full bg-green-600" /> Dia com horário livre
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-red-600" /> Feriado nacional (fechado)
         </span>
         <span>Você pode agendar nos próximos {dias.length} dias.</span>
       </div>
@@ -418,7 +426,11 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
             {horarios === null ? (
               <p className="py-6 text-center text-apagado">Carregando horários…</p>
             ) : horarios.length === 0 ? (
-              <p className="cartao p-5 text-center text-[#475467]">Nenhum horário livre neste dia. Tente outro dia.</p>
+              <p className={`cartao p-5 text-center ${feriadoNacional(dia) ? "border-red-200 bg-red-50 text-red-900" : "text-[#475467]"}`}>
+                {feriadoNacional(dia)
+                  ? `Feriado nacional (${feriadoNacional(dia)}): unidade fechada neste dia. Escolha outro dia.`
+                  : "Nenhum horário livre neste dia. Tente outro dia."}
+              </p>
             ) : (
               <div role="group" aria-label="Horário" className="grid grid-cols-3 gap-2">
                 {horarios.map((h) => (
