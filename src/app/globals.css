@@ -16,13 +16,17 @@
     @apply btn bg-marca text-white hover:bg-marca-escuro;
   }
   .btn-escuro {
-    @apply btn bg-ink text-white hover:bg-black;
+    @apply btn bg-ink text-white hover:bg-marca-escuro;
+  }
+  /* Degradê azul da CodeLabel, usado no menu, nos cabeçalhos e no logo */
+  .fundo-marca {
+    background: linear-gradient(135deg, #1d4ed8, #2563eb 55%, #0ea5e9);
   }
   .btn-claro {
     @apply btn border border-linha bg-white text-ink hover:bg-chao;
   }
   .campo {
-    @apply min-h-12 w-full rounded-lg border border-[#BCC9D4] bg-white px-3 text-base text-ink placeholder:text-[#8A9096] focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/30;
+    @apply min-h-12 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 text-base text-ink placeholder:text-[#98A2B3] focus:border-marca focus:outline-none focus:ring-2 focus:ring-marca/30;
   }
   .rotulo {
     @apply flex flex-col gap-1.5 text-sm font-medium;

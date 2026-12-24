@@ -25,12 +25,12 @@ export default async function PaginaLinkFornecedor({ params }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="bg-ink px-4 py-5 text-chao">
+      <header className="fundo-marca px-4 py-5 text-chao">
         <div className="mx-auto flex max-w-3xl items-center gap-3">
-          <Logo tamanho={30} />
+          <Logo tamanho={30} classe="border border-white/30 bg-white/15" />
           <div className="flex min-w-0 flex-col">
             <span className="truncate text-base font-bold">{valido ? link.empresaNome : "AgendaDoca"}</span>
-            <span className="truncate text-xs text-[#B6C4CE]">Agendamento de carga e descarga</span>
+            <span className="truncate text-xs text-[#BFDBFE]">Agendamento de carga e descarga</span>
           </div>
         </div>
       </header>
@@ -45,7 +45,7 @@ export default async function PaginaLinkFornecedor({ params }: Props) {
       ) : (
         <main className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-4 px-4 py-10">
           <h1 className="text-2xl font-bold">Este link não está mais válido</h1>
-          <p className="text-[#3E4C55]">
+          <p className="text-[#475467]">
             O link de acesso pode ter sido revogado ou substituído pelo armazém. Peça um novo link a quem cadastrou a
             sua empresa e tente de novo.
           </p>

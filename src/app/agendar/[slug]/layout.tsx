@@ -22,14 +22,14 @@ export default async function PortalLayout({ children, params }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="bg-ink px-4 pt-5 text-chao">
+      <header className="fundo-marca px-4 pt-5 text-chao">
         <div className="mx-auto flex max-w-3xl flex-col gap-3 pb-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-              <Logo tamanho={30} />
+              <Logo tamanho={30} classe="border border-white/30 bg-white/15" />
               <div className="flex min-w-0 flex-col">
                 <span className="truncate text-base font-bold">{unidade.nome}</span>
-                <span className="truncate text-xs text-[#B6C4CE]">
+                <span className="truncate text-xs text-[#BFDBFE]">
                   {fornecedor ? conta.fornecedor_nome : "Agendamento de carga e descarga"}
                 </span>
               </div>
@@ -37,7 +37,7 @@ export default async function PortalLayout({ children, params }: Props) {
             {conta.tipo !== "anonimo" && (
               <form action={sairDoPortal}>
                 <input type="hidden" name="slug" value={slug} />
-                <button className="min-h-11 shrink-0 px-2 text-sm text-[#D4D8DC] underline-offset-2 hover:underline">Sair</button>
+                <button className="min-h-11 shrink-0 px-2 text-sm text-[#DBEAFE] underline-offset-2 hover:underline">Sair</button>
               </form>
             )}
           </div>

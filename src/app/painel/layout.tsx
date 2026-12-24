@@ -80,22 +80,22 @@ export default async function PainelLayout({ children }: { children: React.React
     <div className="flex min-h-screen flex-col md:flex-row">
       <nav
         aria-label="Menu principal"
-        className="flex flex-col gap-3 bg-ink px-3 py-3 text-chao print:hidden md:sticky md:top-0 md:h-screen md:w-[250px] md:shrink-0 md:gap-6 md:overflow-y-auto md:px-4 md:py-6"
+        className="flex flex-col gap-3 fundo-marca px-3 py-3 text-chao print:hidden md:sticky md:top-0 md:h-screen md:w-[250px] md:shrink-0 md:gap-6 md:overflow-y-auto md:px-4 md:py-6"
       >
         <div className="flex items-center justify-between gap-2 px-1 md:px-2">
           <div className="flex items-center gap-2.5">
-            <Logo />
+            <Logo classe="border border-white/30 bg-white/15" />
             <span className="text-lg font-bold tracking-tight">AgendaDoca</span>
           </div>
           {/* No celular, Sair fica no topo */}
           <form action={sair} className="md:hidden">
-            <button type="submit" className="min-h-10 rounded-lg border border-[#3E4C55] px-3 text-sm font-semibold text-chao">
+            <button type="submit" className="min-h-10 rounded-lg border border-white/40 px-3 text-sm font-semibold text-chao">
               Sair
             </button>
           </form>
         </div>
         <MenuLateral pendentes={pendentes ?? 0} ocorrencias={ocorrencias ?? 0} recebimento={contadorRecebimento} papel={papel} />
-        <div className="mt-auto hidden flex-col gap-3 border-t border-[#34434B] px-2 pt-4 text-sm text-[#B6C4CE] md:flex">
+        <div className="mt-auto hidden flex-col gap-3 border-t border-white/20 px-2 pt-4 text-sm text-[#BFDBFE] md:flex">
           <span className="[overflow-wrap:anywhere]">
             {perfil.nome}
             {empresa ? ` · ${empresa}` : ""}
@@ -103,7 +103,7 @@ export default async function PainelLayout({ children }: { children: React.React
           <form action={sair}>
             <button
               type="submit"
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-[#3E4C55] px-4 font-semibold text-chao hover:bg-[#222D33]"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-white/40 px-4 font-semibold text-chao hover:bg-white/10"
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />

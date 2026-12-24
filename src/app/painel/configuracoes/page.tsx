@@ -251,10 +251,10 @@ export default async function Configuracoes({ searchParams }: Props) {
 
       {/* ------------------------------------------------------------ */}
       <Secao id="unidade" titulo="Link e regras" descricao="O endereço que as transportadoras usam para agendar e as regras do link.">
-        <div className="flex flex-col gap-2 rounded-xl bg-ink p-5 text-chao">
+        <div className="flex flex-col gap-2 fundo-marca rounded-xl p-5 text-chao">
           <span className="text-xs font-semibold uppercase tracking-wider text-gelo">Link público de agendamento</span>
           <CopiarLink slug={unidade.slug_publico} />
-          <span className="text-sm text-[#B6C4CE]">
+          <span className="text-sm text-[#BFDBFE]">
             Envie aos fornecedores. Eles entram com a conta criada pelo convite (em Fornecedores).
           </span>
         </div>
@@ -631,7 +631,7 @@ export default async function Configuracoes({ searchParams }: Props) {
         titulo="Tipos de carga"
         descricao="Duração reservada = tempo base + minutos por palete × paletes (arredondada para cima em 5 min). Use só o tempo base para tempo fixo, ou só por palete. Desative um tipo para tirá-lo do link."
       >
-        <div className="cartao flex flex-col divide-y divide-[#ECEEEA]">
+        <div className="cartao flex flex-col divide-y divide-[#E2E8F0]">
           {tipos.length === 0 && <p className="p-5 text-apagado">Nenhum tipo cadastrado. Sem tipos, o link não funciona.</p>}
           {tipos.map((t) => (
             <form key={t.id} action={salvarTipo} className={`flex flex-wrap items-end gap-3 p-4 ${t.ativo ? "" : "opacity-75"}`}>
@@ -675,7 +675,7 @@ export default async function Configuracoes({ searchParams }: Props) {
           ))}
         </div>
 
-        <form action={criarTipo} className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-5">
+        <form action={criarTipo} className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-[#93C5FD] p-5">
           <input type="hidden" name="unidade_id" value={unidade.id} />
           <label className="rotulo min-w-40 flex-[3_1_200px]">
             Novo tipo de carga
@@ -707,7 +707,7 @@ export default async function Configuracoes({ searchParams }: Props) {
             <div
               key={b.id}
               className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-linha p-4"
-              style={{ backgroundImage: "repeating-linear-gradient(45deg, #F1F2EF 0 8px, #E9EBE6 8px 16px)" }}
+              style={{ backgroundImage: "repeating-linear-gradient(45deg, #EFF6FF 0 8px, #DBEAFE 8px 16px)" }}
             >
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold">
@@ -728,7 +728,7 @@ export default async function Configuracoes({ searchParams }: Props) {
           ))}
         </div>
 
-        <form action={criarBloqueio} className="grid grid-cols-1 gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-5 sm:grid-cols-2">
+        <form action={criarBloqueio} className="grid grid-cols-1 gap-3 rounded-xl border border-dashed border-[#93C5FD] p-5 sm:grid-cols-2">
           <input type="hidden" name="unidade_id" value={unidade.id} />
           <label className="rotulo">
             O que bloquear
@@ -813,7 +813,7 @@ export default async function Configuracoes({ searchParams }: Props) {
                       />
                     ) : (
                       <span
-                        className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-[#9CA3AF] text-xl"
+                        className="flex h-14 w-14 items-center justify-center rounded-lg border border-dashed border-[#93C5FD] text-xl"
                         aria-hidden="true"
                       >
                         📷

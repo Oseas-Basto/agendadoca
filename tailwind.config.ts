@@ -5,18 +5,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        ink: "#29353C",
-        chao: "#EDF3F9",
-        linha: "#D3DCE4",
-        apagado: "#52606C",
-        // Paleta da página inicial
-        noite: "#29353C",
-        aco: "#44576D",
-        nevoa: "#768A96",
-        gelo: "#AAC7D8",
-        ceu: "#DFEBF6",
-        cinza: "#E6E6E6",
-        marca: { DEFAULT: "#44576D", escuro: "#29353C", claro: "#DFEBF6" },
+        // Mesma paleta azul da CodeLabel
+        ink: "#172033",
+        chao: "#EEF3F9",
+        linha: "#D9E2EF",
+        apagado: "#667085",
+        noite: "#172033",
+        aco: "#2563EB",
+        nevoa: "#0369A1",
+        gelo: "#BFDBFE",
+        ceu: "#EFF6FF",
+        cinza: "#EEF3F9",
+        marca: { DEFAULT: "#2563EB", escuro: "#1D4ED8", claro: "#EFF6FF" },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
