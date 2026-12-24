@@ -603,7 +603,7 @@ export default async function Configuracoes({ searchParams }: Props) {
           </article>
         ))}
 
-        <form action={criarDoca} className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-[#93C5FD] p-5">
+        <form action={criarDoca} className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-5">
           <input type="hidden" name="unidade_id" value={unidade.id} />
           <label className="rotulo min-w-40 flex-[2_1_180px]">
             Nova doca
