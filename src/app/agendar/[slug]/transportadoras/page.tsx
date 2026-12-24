@@ -33,7 +33,7 @@ export default async function Transportadoras({ params, searchParams }: Props) {
 
   const { data, error } = await supabase
     .from("transportadoras")
-    .select("id, nome, cnpj, whatsapp, ativa, bloqueada, faltas, motoristas(id, nome, whatsapp, ativo)")
+    .select("id, nome, cnpj, whatsapp, ativa, bloqueada, faltas, motoristas!motoristas_transportadora_id_fkey(id, nome, whatsapp, ativo)")
     .order("nome");
   const lista = ((data ?? []) as unknown as Transportadora[]).map((t) => ({
     ...t,
@@ -57,7 +57,7 @@ export default async function Transportadoras({ params, searchParams }: Props) {
       <AvisoErro mensagem={erro ?? (error ? "Não foi possível carregar as transportadoras." : undefined)} />
 
       {lista.length === 0 && !error && (
-        <p className="cartao p-5 text-apagado">Nenhuma transportadora ainda. Cadastre a primeira logo abaixo.</p>
+        <p className="cartao p-5 text-apagado">Nenhuma transportadora cadastrada. Cadastre a primeira logo abaixo.</p>
       )}
 
       {lista.map((t) => (

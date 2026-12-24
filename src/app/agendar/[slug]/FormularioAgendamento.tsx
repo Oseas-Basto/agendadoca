@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { hojeISO, hora, partesDoDia, somarDias } from "@/lib/datas";
+import { diaLongo, hojeISO, hora, partesDoDia, somarDias } from "@/lib/datas";
 import { duracaoEstimada, duracaoTexto, type Horario, type Operacao, type UnidadePublica } from "@/lib/tipos";
 import { EscolhaMotorista, salvarMemoria, type Escolha } from "./EscolhaMotorista";
 import { NotasUpload, notasParaEnvio, problemaNasNotas, type ItemUpload } from "./NotasUpload";
@@ -15,6 +15,112 @@ const ETAPAS = ["Carga", "Horário", "Motorista"];
 
 function placaLimpa(s: string) {
   return s.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+}
+
+
+function CalendarioMes({
+  dias,
+  dia,
+  horariosPorDia,
+  aoEscolher,
+}: {
+  dias: string[];
+  dia: string;
+  horariosPorDia: Record<string, Horario[] | null>;
+  aoEscolher: (dia: string) => void;
+}) {
+  const meses = useMemo(() => [...new Set(dias.map((d) => d.slice(0, 7)))], [dias]);
+  const [mes, setMes] = useState(dia.slice(0, 7));
+
+  useEffect(() => {
+    setMes(dia.slice(0, 7));
+  }, [dia]);
+
+  const indiceMes = Math.max(0, meses.indexOf(mes));
+  const mesAtual = meses[indiceMes] ?? meses[0];
+  const [ano, numeroMes] = mesAtual.split("-").map(Number);
+  const primeiro = new Date(Date.UTC(ano, numeroMes - 1, 1));
+  const diasNoMes = new Date(Date.UTC(ano, numeroMes, 0)).getUTCDate();
+  const vazios = primeiro.getUTCDay();
+  const titulo = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long", year: "numeric" }).format(primeiro);
+  const hoje = hojeISO();
+
+  return (
+    <aside className="cartao flex flex-col gap-3 p-4 xl:absolute xl:left-[calc(100%+24px)] xl:top-0 xl:w-80" aria-label="Calendário do mês">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-label="Mês anterior"
+          disabled={indiceMes === 0}
+          onClick={() => setMes(meses[indiceMes - 1])}
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-linha text-lg font-bold disabled:opacity-30"
+        >
+          ‹
+        </button>
+        <h2 className="text-base font-bold capitalize">{titulo}</h2>
+        <button
+          type="button"
+          aria-label="Próximo mês"
+          disabled={indiceMes >= meses.length - 1}
+          onClick={() => setMes(meses[indiceMes + 1])}
+          className="flex h-10 w-10 items-center justify-center rounded-lg border border-linha text-lg font-bold disabled:opacity-30"
+        >
+          ›
+        </button>
+      </div>
+
+      <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold uppercase tracking-wide text-apagado" aria-hidden="true">
+        {["D", "S", "T", "Q", "Q", "S", "S"].map((letra, i) => (
+          <span key={i} className="py-1">{letra}</span>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-1">
+        {Array.from({ length: vazios }, (_, i) => (
+          <span key={`vazio-${i}`} />
+        ))}
+        {Array.from({ length: diasNoMes }, (_, i) => {
+          const numero = i + 1;
+          const data = `${mesAtual}-${String(numero).padStart(2, "0")}`;
+          const naJanela = dias.includes(data);
+          const horariosDia = horariosPorDia[data];
+          const temHorario = !!horariosDia && horariosDia.length > 0;
+          const selecionado = data === dia;
+          return (
+            <button
+              key={data}
+              type="button"
+              disabled={!naJanela}
+              aria-pressed={selecionado}
+              aria-label={`${numero} de ${titulo}${naJanela ? (horariosDia === null || horariosDia === undefined ? ", carregando horários" : temHorario ? ", com horário livre" : ", sem horário livre") : ", fora do período de agendamento"}`}
+              onClick={() => aoEscolher(data)}
+              className={`relative flex min-h-11 flex-col items-center justify-center rounded-lg text-sm font-semibold ${
+                selecionado
+                  ? "bg-marca text-white"
+                  : naJanela
+                    ? temHorario
+                      ? "bg-marca-claro text-noite hover:border hover:border-marca"
+                      : "bg-chao text-apagado"
+                    : "text-apagado/40"
+              } ${data === hoje && !selecionado ? "ring-2 ring-inset ring-marca" : ""}`}
+            >
+              {numero}
+              {naJanela && temHorario && (
+                <span className={`absolute bottom-1 h-1.5 w-1.5 rounded-full ${selecionado ? "bg-white" : "bg-green-600"}`} />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-col gap-1 border-t border-linha pt-3 text-xs text-apagado">
+        <span className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-green-600" /> Dia com horário livre
+        </span>
+        <span>Você pode agendar nos próximos {dias.length} dias.</span>
+      </div>
+    </aside>
+  );
 }
 
 export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }: Props) {
@@ -39,7 +145,8 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
 
   // Etapa 2
   const [dia, setDia] = useState(dias[0]);
-  const [horarios, setHorarios] = useState<Horario[] | null>(null);
+  const [horariosPorDia, setHorariosPorDia] = useState<Record<string, Horario[] | null>>({});
+  const horarios = horariosPorDia[dia] ?? null;
   const [inicio, setInicio] = useState<string | null>(null);
 
   // Etapa 3: transportadora e motorista cadastrados; só a placa é digitada
@@ -53,32 +160,36 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
   useEffect(() => {
     if (etapa !== 2 || !tipoId) return;
     let cancelado = false;
-    setHorarios(null);
-    supabase
-      .rpc("horarios_livres", {
-        p_slug: slug,
-        p_dia: dia,
-        p_tipo_carga_id: tipoId,
-        p_operacao: operacao,
-        p_qtd_paletes: qtdPaletes,
-      })
-      .then(({ data, error }) => {
-        if (cancelado) return;
-        if (error) {
-          setErro("Não foi possível carregar os horários. Tente de novo.");
-          setHorarios([]);
-          setInicio(null);
-          return;
-        }
-        const lista = (data as Horario[]) ?? [];
-        setHorarios(lista);
-        // Mantém o horário escolhido se ele ainda estiver livre (ex.: ao voltar da etapa 3)
-        setInicio((atual) => (lista.some((h) => h.inicio === atual) ? atual : null));
-      });
+    setHorariosPorDia(Object.fromEntries(dias.map((d) => [d, null])));
+    Promise.all(
+      dias.map(async (d) => {
+        const { data, error } = await supabase.rpc("horarios_livres", {
+          p_slug: slug,
+          p_dia: d,
+          p_tipo_carga_id: tipoId,
+          p_operacao: operacao,
+          p_qtd_paletes: qtdPaletes,
+        });
+        return { dia: d, lista: ((data as Horario[] | null) ?? []), erro: !!error };
+      }),
+    ).then((resultados) => {
+      if (cancelado) return;
+      const porDia = Object.fromEntries(resultados.map((r) => [r.dia, r.lista]));
+      setHorariosPorDia(porDia);
+      if (resultados.some((r) => r.erro)) {
+        setErro("Não foi possível carregar os horários. Tente de novo.");
+        setInicio(null);
+        return;
+      }
+      // Mantém o horário escolhido se ele ainda estiver livre (ex.: ao voltar da etapa 3)
+      setInicio((atual) => (porDia[dia]?.some((h) => h.inicio === atual) ? atual : null));
+    });
     return () => {
       cancelado = true;
     };
-  }, [etapa, dia, tipoId, operacao, qtdPaletes, slug, supabase]);
+    // dia fica fora: trocar o dia só troca a lista já carregada da janela inteira.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [etapa, dias, tipoId, operacao, qtdPaletes, slug, supabase]);
 
   function validarEtapa(): string | null {
     if (etapa === 1) {
@@ -294,32 +405,15 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
         )}
 
         {etapa === 2 && (
-          <>
+          <div className="relative flex flex-col gap-6">
+            <section className="flex min-w-0 flex-col gap-5">
             <h1 className="text-2xl font-bold">Escolha o horário</h1>
-            <div role="group" aria-label="Dia" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-              {dias.map((d) => {
-                const p = partesDoDia(d);
-                const ativo = d === dia;
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    aria-pressed={ativo}
-                    onClick={() => setDia(d)}
-                    className={`flex min-h-16 min-w-16 flex-col items-center justify-center rounded-xl ${
-                      ativo ? "border-2 border-marca bg-marca-claro text-noite" : "border border-[#CBD5E1] bg-white"
-                    }`}
-                  >
-                    <span className="text-xs">{p.semana}</span>
-                    <span className="text-xl font-bold">{p.numero}</span>
-                  </button>
-                );
-              })}
-            </div>
             <p className="text-sm text-apagado">
-              {tipo?.nome} ({duracao !== null ? duracaoTexto(duracao) : "—"}) · agendamento com {unidade.antecedencia_min_h} h de
-              antecedência
+              <b className="text-noite">{diaLongo(dia)}</b> · {tipo?.nome} ({duracao !== null ? duracaoTexto(duracao) : "—"}) ·
+              agendamento com {unidade.antecedencia_min_h} h de antecedência
             </p>
+            <div className="relative flex flex-col gap-6">
+              <CalendarioMes dias={dias} dia={dia} horariosPorDia={horariosPorDia} aoEscolher={setDia} />
 
             {horarios === null ? (
               <p className="py-6 text-center text-apagado">Carregando horários…</p>
@@ -347,7 +441,9 @@ export function FormularioAgendamento({ slug, unidade, empresaId, fornecedorId }
                 ))}
               </div>
             )}
-          </>
+            </div>
+            </section>
+          </div>
         )}
 
         {etapa === 3 && (
