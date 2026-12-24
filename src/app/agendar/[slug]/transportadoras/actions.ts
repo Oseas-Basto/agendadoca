@@ -43,14 +43,16 @@ export async function criarTransportadora(fd: FormData) {
   const { supabase, fornecedorId, empresaId } = await contexto(slug);
   const nome = texto(fd, "nome", 80);
   const cnpj = soDigitos(texto(fd, "cnpj", 30));
-  const zap = soDigitos(texto(fd, "whatsapp", 30));
+  const email = texto(fd, "email", 120).toLowerCase();
+  const zap = soDigitos(texto(fd, "telefone", 30));
   if (nome.length < 2) voltar(slug, "erro", "Informe o nome da transportadora.", "nova");
   if (!cnpjValido(cnpj)) voltar(slug, "erro", "CNPJ inválido. Confira os números.", "nova");
-  if (zap && !zapValido(zap)) voltar(slug, "erro", "WhatsApp inválido. Use DDD + número (ex.: 11 98765-4321).", "nova");
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) voltar(slug, "erro", "E-mail inválido. Confira o endereço.", "nova");
+  if (zap && !zapValido(zap)) voltar(slug, "erro", "Telefone inválido. Use DDD + número (ex.: 11 98765-4321).", "nova");
 
   const { data, error } = await supabase
     .from("transportadoras")
-    .insert({ empresa_id: empresaId, fornecedor_id: fornecedorId, nome, cnpj, whatsapp: zap ? zapComPais(zap) : null })
+    .insert({ empresa_id: empresaId, fornecedor_id: fornecedorId, nome, cnpj, email: email || null, whatsapp: zap ? zapComPais(zap) : null })
     .select("id")
     .single();
   if (error) {
@@ -64,15 +66,19 @@ export async function salvarTransportadora(fd: FormData) {
   const { supabase } = await contexto(slug);
   const id = texto(fd, "id", 40);
   const nome = texto(fd, "nome", 80);
-  const zap = soDigitos(texto(fd, "whatsapp", 30));
+  const cnpj = soDigitos(texto(fd, "cnpj", 30));
+  const email = texto(fd, "email", 120).toLowerCase();
+  const zap = soDigitos(texto(fd, "telefone", 30));
   if (nome.length < 2) voltar(slug, "erro", "Informe o nome da transportadora.", `t-${id}`);
-  if (zap && !zapValido(zap)) voltar(slug, "erro", "WhatsApp inválido. Use DDD + número (ex.: 11 98765-4321).", `t-${id}`);
+  if (!cnpjValido(cnpj)) voltar(slug, "erro", "CNPJ inválido. Confira os números.", `t-${id}`);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) voltar(slug, "erro", "E-mail inválido. Confira o endereço.", `t-${id}`);
+  if (zap && !zapValido(zap)) voltar(slug, "erro", "Telefone inválido. Use DDD + número (ex.: 11 98765-4321).", `t-${id}`);
 
   const { error } = await supabase
     .from("transportadoras")
-    .update({ nome, whatsapp: zap ? zapComPais(zap) : null, ativa: fd.get("ativa") === "on" })
+    .update({ nome, cnpj, email: email || null, whatsapp: zap ? zapComPais(zap) : null, ativa: fd.get("ativa") === "on" })
     .eq("id", id);
-  if (error) voltar(slug, "erro", "Não foi possível salvar.", `t-${id}`);
+  if (error) voltar(slug, "erro", error.code === "23505" ? "Você já cadastrou uma transportadora com esse CNPJ." : "Não foi possível salvar.", `t-${id}`);
   concluir(slug, `${nome} salva.`, `t-${id}`);
 }
 
