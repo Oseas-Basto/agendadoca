@@ -8,7 +8,7 @@ import { ResumoNotas } from "@/components/ResumoNotas";
 import { SeloPrioridade } from "@/components/SeloPrioridade";
 import { StatusPill } from "@/components/StatusPill";
 import { createClient } from "@/lib/supabase/server";
-import { diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } from "@/lib/datas";
+import { diaCurto, diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } from "@/lib/datas";
 import { barrarPortaria, podeChamarDoca, podeDecidir } from "@/lib/papel";
 import { aguardaDocs, haTempo, lerPatio, type Patio } from "@/lib/patio";
 import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
@@ -20,6 +20,8 @@ type Props = { searchParams: Promise<{ dia?: string; mes?: string; erro?: string
 export const metadata = { title: "Agenda do dia · AgendaDoca" };
 
 const ATIVOS = ["solicitado", "confirmado", "chegou", "em_doca"];
+
+type BloqueioDia = { doca_id: string | null; inicio: string; fim: string; motivo: string | null };
 
 /** Maior número de caminhões da operação ao mesmo tempo dentro de [ini, fim). */
 function pico(lista: Agendamento[], operacao: Operacao, ini: number, fim: number): number {
@@ -182,7 +184,7 @@ function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; 
     return (
       <article
         className="flex min-w-0 flex-col gap-1 rounded-xl border border-linha p-4"
-        style={{ backgroundImage: "repeating-linear-gradient(45deg, #F1F2EF 0 8px, #E9EBE6 8px 16px)" }}
+        style={{ backgroundImage: "repeating-linear-gradient(45deg, #EFF6FF 0 8px, #DBEAFE 8px 16px)" }}
       >
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="font-semibold">{doca.nome}</h3>
@@ -235,7 +237,7 @@ export default async function Agenda({ searchParams }: Props) {
       .lt("inicio", `${somarMeses(mes, 1)}-01T00:00:00-03:00`)
       .not("status", "in", "(recusado,cancelado)")
       .limit(5000),
-    supabase.from("unidades").select("capacidade_descarga, capacidade_carga, limite_espera_min").order("criado_em").limit(1).maybeSingle(),
+    supabase.from("unidades").select("id, capacidade_descarga, capacidade_carga, limite_espera_min").order("criado_em").limit(1).maybeSingle(),
     supabase.from("janelas_unidade").select("hora_inicio, hora_fim").eq("dia_semana", diaSemana).limit(1).maybeSingle(),
     lerPatio(supabase),
   ]);
@@ -257,6 +259,21 @@ export default async function Agenda({ searchParams }: Props) {
     entrada_em: string;
     setor: string;
   }[];
+
+  // Bloqueios que pegam o dia aberto (doca específica ou unidade inteira),
+  // para a linha do tempo não chamar de "Livre" um horário bloqueado.
+  const unidadeId = (unidadeData as { id?: string } | null)?.id;
+  const { data: bloqueiosData } = unidadeId
+    ? await supabase
+        .from("bloqueios")
+        .select("doca_id, inicio, fim, motivo")
+        .eq("unidade_id", unidadeId)
+        .lt("inicio", ate)
+        .gt("fim", de)
+        .order("inicio")
+    : { data: [] };
+  const bloqueiosDia = (bloqueiosData ?? []) as BloqueioDia[];
+  const bloqueioUnidade = bloqueiosDia.find((b) => b.doca_id === null) ?? null;
 
   // Quantos agendamentos (e quantos aguardando aprovação) há em cada dia do mês
   const contagem: Record<string, ContagemDia> = {};
@@ -294,6 +311,29 @@ export default async function Agenda({ searchParams }: Props) {
   const linhas = [...horas].sort((x, y) => x - y);
 
   const livresAgora = patio.docas.filter((d) => patio.situacao.get(d.id)?.tipo === "livre").length;
+
+  // Resumo do dia em uma frase, para a pessoa entender a tela sem ler todos os cartões.
+  const partesResumo = [
+    { valor: contar((a) => a.status === "solicitado"), texto: "aguardando aprovação" },
+    { valor: contar((a) => a.status === "chegou"), texto: "no pátio" },
+    { valor: contar((a) => a.status === "em_doca"), texto: "na doca" },
+    { valor: contar((a) => a.status === "liberado"), texto: "aguardando saída" },
+    { valor: contar(atrasado), texto: "atrasado(s)" },
+    { valor: contar((a) => a.status === "concluido"), texto: "concluído(s)" },
+  ].filter((p) => p.valor > 0);
+  const textoBloqueioUnidade = bloqueioUnidade
+    ? `Unidade bloqueada${bloqueioUnidade.motivo ? ` (${bloqueioUnidade.motivo})` : ""} até ${diaCurto(diaDoISO(bloqueioUnidade.fim))} às ${hora(bloqueioUnidade.fim)}.`
+    : null;
+  const resumoDia =
+    agendamentos.length === 0
+      ? textoBloqueioUnidade
+        ? `Nenhum agendamento neste dia. ${textoBloqueioUnidade}`
+        : "Nenhum agendamento neste dia. Quando houver pedidos, eles aparecem aqui e na linha do tempo abaixo."
+      : `${agendamentos.length} ${agendamentos.length === 1 ? "agendamento" : "agendamentos"} neste dia${
+          partesResumo.length ? `: ${partesResumo.map((p) => `${p.valor} ${p.texto}`).join(", ")}` : ""
+        }.${textoBloqueioUnidade ? ` ${textoBloqueioUnidade}` : ""}`;
+
+  // Só cartões com algo acontecendo: zero repetido só compete com a grade.
   const kpis = [
     { rotulo: "Agendados", valor: agendamentos.length, classe: "" },
     { rotulo: "Aguardando aprovação", valor: contar((a) => a.status === "solicitado"), classe: "text-amber-800" },
@@ -303,7 +343,7 @@ export default async function Agenda({ searchParams }: Props) {
     { rotulo: "Atrasados", valor: contar(atrasado), classe: "text-red-800" },
     { rotulo: "Concluídos", valor: contar((a) => a.status === "concluido"), classe: "text-green-800" },
     ...(ehHoje ? [{ rotulo: "Docas livres agora", valor: livresAgora, classe: "text-green-800" }] : []),
-  ];
+  ].filter((k) => k.valor > 0);
 
   return (
     <main className="flex flex-col gap-6 p-4 sm:p-8">
@@ -315,22 +355,29 @@ export default async function Agenda({ searchParams }: Props) {
 
       {params.erro || error ? (
         <AvisoErro mensagem={params.erro ?? "Não foi possível carregar a agenda."} />
-      ) : agendamentos.length === 0 ? (
-        <p role="status" className="rounded-lg bg-chao px-4 py-3 text-sm text-apagado">
-          Sem agendamentos para a data selecionada.
+      ) : (
+        <p
+          role="status"
+          className={`rounded-xl border-l-4 px-4 py-3 text-base ${
+            bloqueioUnidade ? "border-amber-600 bg-amber-50 text-amber-950" : "border-marca bg-white"
+          }`}
+        >
+          {resumoDia}
         </p>
-      ) : null}
+      )}
 
       <div className="flex flex-wrap items-start gap-4">
         <CalendarioMes mes={mes} diaSelecionado={dia} hoje={hoje} contagem={contagem} />
-        <div className="grid min-w-0 flex-[999_1_420px] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
-          {kpis.map((k) => (
-            <div key={k.rotulo} className="cartao flex flex-col gap-1 px-4 py-3">
-              <span className="text-sm text-apagado">{k.rotulo}</span>
-              <span className={`font-mono text-3xl font-bold ${k.classe}`}>{k.valor}</span>
-            </div>
-          ))}
-        </div>
+        {kpis.length > 0 && (
+          <div className="grid min-w-0 flex-[999_1_420px] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+            {kpis.map((k) => (
+              <div key={k.rotulo} className="cartao flex flex-col gap-1 px-4 py-3">
+                <span className="text-sm text-apagado">{k.rotulo}</span>
+                <span className={`font-mono text-3xl font-bold ${k.classe}`}>{k.valor}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {ehHoje && (
@@ -424,32 +471,66 @@ export default async function Agenda({ searchParams }: Props) {
         <h2 id="linha-do-tempo" className="border-b-2 border-ink pb-2 text-lg font-semibold">
           Agendamentos por horário
         </h2>
+        {linhas.length === 0 && (
+          <p className="text-sm text-apagado">
+            {bloqueioUnidade
+              ? "Sem horários neste dia por causa do bloqueio da unidade."
+              : "Sem horário de funcionamento configurado para este dia."}
+          </p>
+        )}
         {linhas.map((h) => {
           const ini = new Date(`${dia}T${String(h).padStart(2, "0")}:00:00-03:00`).getTime();
           const fim = ini + 3600_000;
           const daHora = agendamentos.filter((a) => Number(hora(a.inicio).slice(0, 2)) === h);
           const ocup = { descarga: pico(agendamentos, "descarga", ini, fim), carga: pico(agendamentos, "carga", ini, fim) };
+          const bloqueiosHora = bloqueiosDia.filter(
+            (b) => new Date(b.inicio).getTime() < fim && new Date(b.fim).getTime() > ini,
+          );
+          const bloqueioUnidadeHora = bloqueiosHora.find((b) => b.doca_id === null) ?? null;
+          const docasBloqueadasHora = new Set(bloqueiosHora.map((b) => b.doca_id).filter((id): id is string => !!id));
+          const capacidadeHora = (op: Operacao) => {
+            if (bloqueioUnidadeHora) return 0;
+            const bloqueadasDaOp = patio.docas.filter((d) => docasBloqueadasHora.has(d.id) && docaAtende(d, op)).length;
+            return Math.max(0, Math.min(capacidade[op], docasOp(op) - bloqueadasDaOp));
+          };
+          const todasBloqueadas = patio.docas.length > 0 && docasBloqueadasHora.size >= patio.docas.length;
+          const textoHoraVazia = bloqueioUnidadeHora
+            ? `Bloqueado${bloqueioUnidadeHora.motivo ? ` — ${bloqueioUnidadeHora.motivo}` : " — unidade inteira"}`
+            : todasBloqueadas
+              ? "Bloqueado — todas as docas"
+              : docasBloqueadasHora.size > 0
+                ? `Livre · ${docasBloqueadasHora.size} ${docasBloqueadasHora.size === 1 ? "doca bloqueada" : "docas bloqueadas"} nesta hora`
+                : "Livre";
           return (
             <div key={h} className="grid grid-cols-1 gap-3 border-b border-[#ECEEEA] pb-3 sm:grid-cols-[110px_1fr]">
               <div className="flex flex-row items-baseline gap-3 sm:flex-col sm:gap-1">
                 <span className="font-mono text-lg font-semibold">{String(h).padStart(2, "0")}:00</span>
                 {(["descarga", "carga"] as const)
-                  .filter((op) => capacidade[op] > 0)
+                  .filter((op) => capacidadeHora(op) > 0)
                   .map((op) => {
-                    const cheio = ocup[op] >= capacidade[op];
+                    const cheio = ocup[op] >= capacidadeHora(op);
                     return (
                       <span
                         key={op}
                         title={`Pico de ${op === "descarga" ? "descargas" : "carregamentos"} ao mesmo tempo nesta hora`}
                         className={`text-xs ${cheio ? "font-semibold text-red-800" : "text-apagado"}`}
                       >
-                        {op === "descarga" ? "Desc." : "Carga"} {ocup[op]}/{capacidade[op]}
+                        {op === "descarga" ? "Descarga" : "Carga"} {ocup[op]}/{capacidadeHora(op)}
                       </span>
                     );
                   })}
+                {bloqueioUnidadeHora ? (
+                  <span className="text-xs font-semibold text-amber-800">Unidade bloqueada</span>
+                ) : docasBloqueadasHora.size > 0 ? (
+                  <span className="text-xs font-semibold text-amber-800">
+                    {docasBloqueadasHora.size} {docasBloqueadasHora.size === 1 ? "doca bloqueada" : "docas bloqueadas"}
+                  </span>
+                ) : null}
               </div>
               {daHora.length === 0 ? (
-                <p className="self-center text-sm text-apagado">Livre</p>
+                <p className={`self-center text-sm ${bloqueioUnidadeHora || todasBloqueadas ? "font-semibold text-amber-800" : "text-apagado"}`}>
+                  {textoHoraVazia}
+                </p>
               ) : (
                 <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
                   {daHora.map((a) => (
