@@ -79,8 +79,9 @@ export type EstadoLink = { erro?: string; caminho?: string };
 /**
  * Gera o link permanente de acesso do fornecedor (só admin). Um link
  * ativo por fornecedor: gerar um novo revoga o anterior na hora. O token
- * puro só aparece nesta resposta, uma única vez, para copiar — no banco
- * fica só o hash (migration 0026), então não há como mostrar de novo.
+ * puro fica guardado (migration 0032) para o link ficar sempre visível
+ * e copiável na tela de Fornecedores — o link sozinho não entra, o
+ * fornecedor ainda precisa do código enviado ao e-mail de acesso.
  */
 export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): Promise<EstadoLink> {
   const { supabase, empresaId, usuarioId } = await contexto();
@@ -119,6 +120,7 @@ export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): 
       fornecedor_id: fornecedorId,
       empresa_id: empresaId,
       token_hash: hashToken(token),
+      token,
       criado_por: usuarioId,
     })
     .select("id")
@@ -206,4 +208,59 @@ export async function desbloquearFornecedor(fd: FormData) {
   if (error) voltar("erro", "Não foi possível desbloquear.");
   revalidatePath("/painel/fornecedores");
   voltar("ok", "Fornecedor desbloqueado e faltas zeradas.");
+}
+
+export type EstadoConvitePlanejador = { erro?: string; token?: string; email?: string };
+
+/**
+ * Convida um planejador direto da edição do fornecedor (só admin), sem
+ * sair da página: cria o convite de equipe com papel "planejador" e, ao
+ * aceitar, a pessoa já fica vinculada como responsável deste fornecedor
+ * (migration 0032). Retorna o token para mostrar o link de copiar.
+ */
+export async function convidarPlanejador(
+  _anterior: EstadoConvitePlanejador,
+  fd: FormData,
+): Promise<EstadoConvitePlanejador> {
+  const { supabase, empresaId, usuarioId } = await contexto();
+  const email = texto(fd, "email", 200).toLowerCase();
+  const fornecedorId = texto(fd, "fornecedor_id", 40);
+  if (!/^\S+@\S+\.\S+$/.test(email)) return { erro: "Informe um e-mail válido para o planejador." };
+
+  const { data: fornecedor } = await supabase
+    .from("fornecedores")
+    .select("id, nome, planejador_id")
+    .eq("id", fornecedorId)
+    .eq("empresa_id", empresaId)
+    .maybeSingle();
+  if (!fornecedor) return { erro: "Fornecedor não encontrado." };
+  if (fornecedor.planejador_id) {
+    return { erro: `${fornecedor.nome} já tem planejador responsável. Troque no seletor acima, se precisar.` };
+  }
+
+  const { data: jaMembro } = await supabase.from("usuarios").select("id").eq("email", email).maybeSingle();
+  if (jaMembro) {
+    return { erro: "Essa pessoa já faz parte da equipe. Selecione ela no campo Planejador responsável acima e salve." };
+  }
+
+  // Convite vencido para o mesmo e-mail sai da frente
+  await supabase.from("convites").delete().eq("email", email).is("aceito_em", null).lt("expira_em", new Date().toISOString());
+
+  const { data: convite, error } = await supabase
+    .from("convites")
+    .insert({
+      empresa_id: empresaId,
+      email,
+      papel: "planejador",
+      criado_por: usuarioId,
+      planejador_de_fornecedor_id: fornecedorId,
+    })
+    .select("token")
+    .single();
+  if (error || !convite) {
+    if (error?.code === "23505") return { erro: "Já existe um convite pendente para esse e-mail." };
+    return { erro: "Não foi possível criar o convite. Tente de novo." };
+  }
+  revalidatePath("/painel/fornecedores");
+  return { token: convite.token as string, email };
 }

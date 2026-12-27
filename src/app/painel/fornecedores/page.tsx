@@ -5,6 +5,8 @@ import { exigirPapel } from "@/lib/papel";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { CopiarConvite } from "../configuracoes/CopiarConvite";
+import { BuscaFornecedor } from "./BuscaFornecedor";
+import { CadastrarPlanejador } from "./CadastrarPlanejador";
 import { LinkFornecedor } from "./LinkFornecedor";
 import {
   cancelarConviteFornecedor,
@@ -30,6 +32,7 @@ type Fornecedor = {
 type Planejador = { id: string; nome: string };
 type UsuarioForn = { id: string; fornecedor_id: string; nome: string; email: string };
 type Convite = { id: string; email: string; token: string; expira_em: string; fornecedor_id: string };
+type ConvitePlanejador = { id: string; email: string; token: string; expira_em: string; planejador_de_fornecedor_id: string };
 
 export const metadata = { title: "Fornecedores · AgendaDoca" };
 
@@ -68,30 +71,39 @@ export default async function Fornecedores({ searchParams }: Props) {
   await exigirPapel(["admin"]);
   const supabase = await createClient();
 
-  const [{ data: fornData }, { data: planData }, { data: usuData }, { data: convData }, { data: empresa }] = await Promise.all([
-    supabase
-      .from("fornecedores")
-      .select("id, nome, cnpj, planejador_id, ativo, faltas, bloqueado, email_acesso")
-      .order("nome"),
-    supabase.from("usuarios").select("id, nome").eq("papel", "planejador").eq("ativo", true).order("nome"),
-    supabase.from("usuarios_fornecedor").select("id, fornecedor_id, nome, email").order("nome"),
-    supabase
-      .from("convites")
-      .select("id, email, token, expira_em, fornecedor_id")
-      .not("fornecedor_id", "is", null)
-      .is("aceito_em", null)
-      .gt("expira_em", new Date().toISOString()),
-    supabase.from("empresas").select("nome").maybeSingle(),
-  ]);
+  const [{ data: fornData }, { data: planData }, { data: usuData }, { data: convData }, { data: convPlanData }, { data: empresa }] =
+    await Promise.all([
+      supabase
+        .from("fornecedores")
+        .select("id, nome, cnpj, planejador_id, ativo, faltas, bloqueado, email_acesso")
+        .order("nome"),
+      supabase.from("usuarios").select("id, nome").eq("papel", "planejador").eq("ativo", true).order("nome"),
+      supabase.from("usuarios_fornecedor").select("id, fornecedor_id, nome, email").order("nome"),
+      supabase
+        .from("convites")
+        .select("id, email, token, expira_em, fornecedor_id")
+        .not("fornecedor_id", "is", null)
+        .is("aceito_em", null)
+        .gt("expira_em", new Date().toISOString()),
+      supabase
+        .from("convites")
+        .select("id, email, token, expira_em, planejador_de_fornecedor_id")
+        .not("planejador_de_fornecedor_id", "is", null)
+        .is("aceito_em", null)
+        .gt("expira_em", new Date().toISOString()),
+      supabase.from("empresas").select("nome").maybeSingle(),
+    ]);
   const fornecedores = (fornData ?? []) as Fornecedor[];
   const planejadores = (planData ?? []) as Planejador[];
   const usuarios = (usuData ?? []) as UsuarioForn[];
   const convites = (convData ?? []) as Convite[];
+  const convitesPlanejador = (convPlanData ?? []) as ConvitePlanejador[];
   const nomeEmpresa = (empresa?.nome as string | undefined) ?? "o armazém";
 
   // Links permanentes e últimos acessos: tabelas só do servidor (service
-  // role), sempre filtradas pela empresa do admin logado. Nunca trazemos
-  // hash de token para a tela — só status e datas.
+  // role), sempre filtradas pela empresa do admin logado. O caminho do
+  // link ativo vai para a tela (só admin) para ficar visível e copiável;
+  // o hash do token nunca vai para a tela.
   const admin = createAdminClient();
   const {
     data: { user },
@@ -101,12 +113,13 @@ export default async function Fornecedores({ searchParams }: Props) {
     : { data: null };
   const empresaId = perfil?.empresa_id as string | undefined;
   const linkAtivoDesde = new Map<string, string>();
+  const linkCaminho = new Map<string, string>();
   const ultimoAcesso = new Map<string, string>();
   if (admin && empresaId) {
     const [{ data: links }, { data: acessos }] = await Promise.all([
       admin
         .from("fornecedor_links")
-        .select("fornecedor_id, criado_em")
+        .select("fornecedor_id, criado_em, token")
         .eq("empresa_id", empresaId)
         .is("revogado_em", null),
       admin
@@ -117,7 +130,12 @@ export default async function Fornecedores({ searchParams }: Props) {
         .order("criado_em", { ascending: false })
         .limit(200),
     ]);
-    for (const l of links ?? []) linkAtivoDesde.set(l.fornecedor_id as string, l.criado_em as string);
+    for (const l of links ?? []) {
+      linkAtivoDesde.set(l.fornecedor_id as string, l.criado_em as string);
+      // Links gerados antes da migration 0032 não têm o token guardado:
+      // ficam sem caminho até o admin gerar um novo uma vez.
+      if (l.token) linkCaminho.set(l.fornecedor_id as string, `/f/${l.token as string}`);
+    }
     for (const a of acessos ?? []) {
       const fid = a.fornecedor_id as string | null;
       if (fid && !ultimoAcesso.has(fid)) ultimoAcesso.set(fid, a.criado_em as string);
@@ -198,28 +216,7 @@ export default async function Fornecedores({ searchParams }: Props) {
         </form>
       </details>
 
-      {fornecedores.length > 0 && (
-        <form action="/painel/fornecedores" className="flex flex-wrap items-end gap-2">
-          <label className="rotulo min-w-56 flex-1">
-            Buscar fornecedor
-            <input
-              type="search"
-              name="q"
-              defaultValue={busca}
-              placeholder="Nome, CNPJ, e-mail ou planejador"
-              className="campo"
-            />
-          </label>
-          <button type="submit" className="btn-escuro min-h-12">
-            Buscar
-          </button>
-          {busca && (
-            <Link href="/painel/fornecedores" className="btn-claro min-h-12">
-              Limpar
-            </Link>
-          )}
-        </form>
-      )}
+      {fornecedores.length > 0 && <BuscaFornecedor buscaInicial={busca} editar={editar ?? null} />}
 
       {fornecedores.length === 0 ? (
         <p className="cartao p-6 text-center text-apagado">
@@ -241,6 +238,7 @@ export default async function Fornecedores({ searchParams }: Props) {
       {fornecedoresVisiveis.map((f) => {
         const daqui = usuarios.filter((u) => u.fornecedor_id === f.id);
         const pendentes = convites.filter((c) => c.fornecedor_id === f.id);
+        const convitePlanejador = convitesPlanejador.find((c) => c.planejador_de_fornecedor_id === f.id);
         const aberto = editar === f.id;
         const planejadorNome = f.planejador_id ? nomePlanejador.get(f.planejador_id) : null;
         return (
@@ -332,6 +330,34 @@ export default async function Fornecedores({ searchParams }: Props) {
               <BotaoEnviar classe="btn-claro min-h-12">Salvar alterações</BotaoEnviar>
             </form>
 
+            {!f.planejador_id &&
+              (convitePlanejador ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-4">
+                  <div className="flex min-w-0 flex-col">
+                    <span className="font-semibold [overflow-wrap:anywhere]">
+                      Convite de planejador pendente: {convitePlanejador.email}
+                    </span>
+                    <span className="text-sm text-apagado">
+                      Ao aceitar, a pessoa já fica como planejador responsável deste fornecedor.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <CopiarConvite token={convitePlanejador.token} empresa={nomeEmpresa} />
+                    <form action={cancelarConviteFornecedor}>
+                      <input type="hidden" name="id" value={convitePlanejador.id} />
+                      <BotaoEnviar
+                        classe="btn border border-red-700 bg-white text-sm text-red-800 hover:bg-red-50"
+                        pendente="Cancelando…"
+                      >
+                        Cancelar
+                      </BotaoEnviar>
+                    </form>
+                  </div>
+                </div>
+              ) : (
+                <CadastrarPlanejador fornecedorId={f.id} fornecedorNome={f.nome} empresaNome={nomeEmpresa} />
+              ))}
+
             {(f.faltas > 0 || f.bloqueado) && (
               <div
                 className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-3 text-sm ${
@@ -361,6 +387,7 @@ export default async function Fornecedores({ searchParams }: Props) {
                 empresaNome={nomeEmpresa}
                 emailAcesso={f.email_acesso}
                 linkAtivoDesde={linkAtivoDesde.get(f.id) ?? null}
+                linkCaminho={linkCaminho.get(f.id) ?? null}
                 ultimoAcesso={ultimoAcesso.get(f.id) ?? null}
                 configurado={!!admin}
               />
