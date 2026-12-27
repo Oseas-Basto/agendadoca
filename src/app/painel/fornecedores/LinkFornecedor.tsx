@@ -11,6 +11,12 @@ type Props = {
   emailAcesso: string | null;
   /** Quando o link ativo foi gerado (ISO), ou null se não há link ativo. */
   linkAtivoDesde: string | null;
+  /**
+   * Caminho do link ativo (/f/…), para ficar visível e copiável. Null
+   * quando não há link ativo ou ele foi gerado antes da migration 0032
+   * (token não guardado — gerar um novo uma vez resolve).
+   */
+  linkCaminho: string | null;
   /** Última entrada com código (ISO), ou null se nunca entrou. */
   ultimoAcesso: string | null;
   /** false quando falta SUPABASE_SERVICE_ROLE_KEY no servidor. */
@@ -18,9 +24,10 @@ type Props = {
 };
 
 /**
- * Link permanente de acesso do fornecedor: gerar (mostra uma vez, para
- * copiar), gerar novo (revoga o anterior) e revogar. O fornecedor abre o
- * link e entra com o código enviado ao e-mail de acesso — sem senha.
+ * Link permanente de acesso do fornecedor: fica sempre visível aqui para
+ * copiar ou enviar no WhatsApp, gerar novo (revoga o anterior) e revogar.
+ * O fornecedor abre o link e entra com o código enviado ao e-mail de
+ * acesso — sem senha.
  */
 export function LinkFornecedor({
   fornecedorId,
@@ -28,6 +35,7 @@ export function LinkFornecedor({
   empresaNome,
   emailAcesso,
   linkAtivoDesde,
+  linkCaminho,
   ultimoAcesso,
   configurado,
 }: Props) {
@@ -36,7 +44,8 @@ export function LinkFornecedor({
   const [copiado, setCopiado] = useState(false);
   useEffect(() => setOrigem(window.location.origin), []);
 
-  const link = estado.caminho ? `${origem}${estado.caminho}` : null;
+  const caminho = estado.caminho ?? linkCaminho;
+  const link = caminho && origem ? `${origem}${caminho}` : null;
   const textoWhats =
     `Olá! Este é o link permanente para agendar entregas em ${empresaNome} pelo AgendaDoca: ${link}. ` +
     `Ao abrir, peça o código de acesso — ele chega no e-mail cadastrado da sua empresa e vale até o fim do dia.`;
@@ -80,27 +89,45 @@ export function LinkFornecedor({
         </p>
       )}
 
-      {link && (
-        <div className="flex flex-col gap-2 rounded-lg border border-green-200 bg-green-50 p-3">
-          <p className="text-sm font-semibold text-green-900">
-            Link gerado para {fornecedorNome}. Copie e envie agora — por segurança, ele só aparece desta vez
-            {linkAtivoDesde ? " e o link anterior parou de funcionar" : ""}.
-          </p>
-          <code className="rounded bg-white px-2 py-1 text-xs [overflow-wrap:anywhere]">{link}</code>
+      {link ? (
+        <div className="flex flex-col gap-2">
+          {estado.caminho && (
+            <p className="text-sm font-semibold text-green-900">
+              Link gerado para {fornecedorNome}
+              {linkAtivoDesde ? " — o link anterior parou de funcionar" : ""}. Ele fica visível aqui para copiar
+              quando precisar.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={copiar} className="btn-claro text-sm">
+            <input
+              readOnly
+              value={link}
+              onFocus={(e) => e.currentTarget.select()}
+              aria-label={`Link permanente de acesso de ${fornecedorNome}`}
+              className="campo min-w-64 flex-1 font-mono text-xs"
+            />
+            <button type="button" onClick={copiar} className="btn-marca min-h-11 text-sm">
               {copiado ? "Copiado!" : "Copiar link"}
             </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <a
               href={`https://wa.me/?text=${encodeURIComponent(textoWhats)}`}
               target="_blank"
               rel="noreferrer"
-              className="btn-claro text-sm"
+              className="btn-claro min-h-11 text-sm"
             >
               Enviar no WhatsApp
             </a>
           </div>
         </div>
+      ) : (
+        linkAtivoDesde && (
+          <p className="rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-950">
+            Este link foi gerado antes de ele ficar visível aqui. Gere um novo uma vez — o anterior para de
+            funcionar — e o novo fica sempre disponível para copiar.
+          </p>
+        )
       )}
       {estado.erro && (
         <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">
