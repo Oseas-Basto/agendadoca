@@ -143,15 +143,6 @@ export default async function Fornecedores({ searchParams }: Props) {
   }
 
   const nomePlanejador = new Map(planejadores.map((p) => [p.id, p.nome]));
-  const termo = normalizar(busca);
-  const termoDigitos = busca.replace(/\D/g, "");
-  const fornecedoresVisiveis = fornecedores.filter((f) => {
-    if (!termo) return true;
-    const texto = normalizar(
-      [f.nome, f.email_acesso ?? "", f.planejador_id ? (nomePlanejador.get(f.planejador_id) ?? "") : ""].join(" "),
-    );
-    return texto.includes(termo) || (!!termoDigitos && f.cnpj.includes(termoDigitos));
-  });
   const hrefFornecedor = (id: string | null) => {
     const params = new URLSearchParams();
     if (busca) params.set("q", busca);
@@ -216,32 +207,26 @@ export default async function Fornecedores({ searchParams }: Props) {
         </form>
       </details>
 
-      {fornecedores.length > 0 && <BuscaFornecedor buscaInicial={busca} editar={editar ?? null} />}
-
       {fornecedores.length === 0 ? (
         <p className="cartao p-6 text-center text-apagado">
           Nenhum fornecedor cadastrado ainda. Use “Cadastrar novo fornecedor” acima para começar.
         </p>
       ) : (
-        <p className="text-sm text-apagado" role="status">
-          {busca
-            ? `${fornecedoresVisiveis.length} ${fornecedoresVisiveis.length === 1 ? "fornecedor encontrado" : "fornecedores encontrados"} para “${busca}”.`
-            : `${fornecedores.length} ${fornecedores.length === 1 ? "fornecedor cadastrado" : "fornecedores cadastrados"}. Abra um por vez em “Editar”.`}
-        </p>
-      )}
-      {fornecedores.length > 0 && fornecedoresVisiveis.length === 0 && (
-        <p className="cartao p-6 text-center text-apagado">
-          Nenhum fornecedor com esse termo. Confira a escrita ou limpe a busca.
-        </p>
-      )}
-
-      {fornecedoresVisiveis.map((f) => {
-        const daqui = usuarios.filter((u) => u.fornecedor_id === f.id);
-        const pendentes = convites.filter((c) => c.fornecedor_id === f.id);
-        const convitePlanejador = convitesPlanejador.find((c) => c.planejador_de_fornecedor_id === f.id);
-        const aberto = editar === f.id;
-        const planejadorNome = f.planejador_id ? nomePlanejador.get(f.planejador_id) : null;
-        return (
+        <BuscaFornecedor
+          buscaInicial={busca}
+          editar={editar ?? null}
+          itens={fornecedores.map((f) => {
+            const daqui = usuarios.filter((u) => u.fornecedor_id === f.id);
+            const pendentes = convites.filter((c) => c.fornecedor_id === f.id);
+            const convitePlanejador = convitesPlanejador.find((c) => c.planejador_de_fornecedor_id === f.id);
+            const aberto = editar === f.id;
+            const planejadorNome = f.planejador_id ? nomePlanejador.get(f.planejador_id) : null;
+            return {
+              id: f.id,
+              texto: normalizar([f.nome, f.email_acesso ?? "", planejadorNome ?? ""].join(" ")),
+              cnpj: f.cnpj,
+              aberto,
+              conteudo: (
           <article
             key={f.id}
             id={`fornecedor-${f.id}`}
@@ -465,9 +450,12 @@ export default async function Fornecedores({ searchParams }: Props) {
             </details>
               </>
             )}
-          </article>
-        );
-      })}
+              </article>
+              ),
+            };
+          })}
+        />
+      )}
     </main>
   );
 }
