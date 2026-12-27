@@ -338,7 +338,7 @@ export default async function Fornecedores({ searchParams }: Props) {
 
             {aberto && (
               <>
-            <form action={salvarFornecedor} className="flex flex-wrap items-end gap-3">
+            <form action={salvarFornecedor} className="flex flex-wrap items-start gap-3">
               <input type="hidden" name="id" value={f.id} />
               <label className="rotulo min-w-48 flex-[3_1_220px]">
                 Nome
@@ -362,11 +362,11 @@ export default async function Fornecedores({ searchParams }: Props) {
                   className="campo"
                 />
               </label>
-              <label className="flex min-h-12 items-center gap-2 text-[15px]">
+              <label className="mt-[26px] flex min-h-12 items-center gap-2 text-[15px]">
                 <input type="checkbox" name="ativo" defaultChecked={f.ativo} className="h-5 w-5 accent-marca" />
                 Ativo
               </label>
-              <BotaoEnviar classe="btn-claro min-h-12">Salvar alterações</BotaoEnviar>
+              <BotaoEnviar classe="btn-claro mt-[26px] min-h-12">Salvar alterações</BotaoEnviar>
             </form>
 
             {ehAdmin &&
