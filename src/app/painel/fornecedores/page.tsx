@@ -8,10 +8,10 @@ import { CopiarConvite } from "../configuracoes/CopiarConvite";
 import { BuscaFornecedor } from "./BuscaFornecedor";
 import { CadastrarPlanejador } from "./CadastrarPlanejador";
 import { LinkFornecedor } from "./LinkFornecedor";
+import { NovoFornecedor } from "./NovoFornecedor";
 import {
   cancelarConviteFornecedor,
   convidarUsuarioFornecedor,
-  criarFornecedor,
   desbloquearFornecedor,
   removerUsuarioFornecedor,
   salvarFornecedor,
@@ -28,6 +28,17 @@ type Fornecedor = {
   faltas: number;
   bloqueado: boolean;
   email_acesso: string | null;
+  razao_social: string | null;
+  telefone: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  cep: string | null;
+  contato_nome: string | null;
+  contato_email: string | null;
 };
 type Planejador = { id: string; nome: string };
 type UsuarioForn = { id: string; fornecedor_id: string; nome: string; email: string };
@@ -82,7 +93,7 @@ export default async function Fornecedores({ searchParams }: Props) {
     await Promise.all([
       supabase
         .from("fornecedores")
-        .select("id, nome, cnpj, planejador_id, ativo, faltas, bloqueado, email_acesso")
+        .select("id, nome, cnpj, planejador_id, ativo, faltas, bloqueado, email_acesso, razao_social, telefone, logradouro, numero, complemento, bairro, cidade, uf, cep, contato_nome, contato_email")
         .order("nome"),
       // Nomes dos planejadores: admin e planejador veem (para saber de
       // quem é cada fornecedor na pesquisa).
@@ -223,31 +234,14 @@ export default async function Fornecedores({ searchParams }: Props) {
 
       <details open={fornecedores.length === 0} className="cartao p-5">
         <summary className="cursor-pointer text-base font-semibold">＋ Cadastrar novo fornecedor</summary>
-        <form action={criarFornecedor} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <label className="rotulo">
-          Novo fornecedor
-          <input name="nome" required maxLength={120} placeholder="Razão social ou nome" className="campo" />
-        </label>
-        <label className="rotulo">
-          CNPJ
-          <input name="cnpj" required inputMode="numeric" placeholder="00.000.000/0000-00" className="campo font-mono" />
-        </label>
-        {ehAdmin && (
-          <label className="rotulo">
-            Planejador responsável
-            <SelectPlanejador planejadores={planejadores} />
-          </label>
-        )}
-        <label className="rotulo sm:col-span-2">
-          E-mail de acesso (recebe o código do link permanente)
-          <input name="email_acesso" type="email" maxLength={200} placeholder="contato@fornecedor.com.br" className="campo" />
-        </label>
-        <div className="flex items-end">
-          <BotaoEnviar classe="btn-escuro" pendente="Cadastrando…">
-            + Cadastrar fornecedor
-          </BotaoEnviar>
-        </div>
-        </form>
+        <NovoFornecedor>
+          {ehAdmin && (
+            <label className="rotulo">
+              Planejador responsável
+              <SelectPlanejador planejadores={planejadores} />
+            </label>
+          )}
+        </NovoFornecedor>
       </details>
 
       {fornecedores.length === 0 ? (
@@ -293,6 +287,20 @@ export default async function Fornecedores({ searchParams }: Props) {
                     </>
                   ) : (
                     " · Sem e-mail de acesso"
+                  )}
+                  {(f.contato_nome || f.contato_email) && (
+                    <>
+                      {" · Contato: "}
+                      {[f.contato_nome, f.contato_email].filter(Boolean).join(" · ")}
+                    </>
+                  )}
+                  {(f.cidade || f.telefone) && (
+                    <>
+                      {" · "}
+                      {[f.cidade && f.uf ? `${f.cidade}/${f.uf}` : f.cidade, f.telefone]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </>
                   )}
                 </p>
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -367,6 +375,51 @@ export default async function Fornecedores({ searchParams }: Props) {
                 Ativo
               </label>
               <BotaoEnviar classe="btn-claro mt-[26px] min-h-12">Salvar alterações</BotaoEnviar>
+            
+              <label className="rotulo min-w-48 flex-[3_1_220px]">
+                Razão social
+                <input name="razao_social" maxLength={160} defaultValue={f.razao_social ?? ""} className="campo" />
+              </label>
+              <label className="rotulo min-w-40 flex-[1_1_160px]">
+                Telefone
+                <input name="telefone" type="tel" maxLength={30} defaultValue={f.telefone ?? ""} className="campo" />
+              </label>
+              <label className="rotulo min-w-48 flex-[3_1_240px]">
+                Endereço (rua/avenida)
+                <input name="logradouro" maxLength={160} defaultValue={f.logradouro ?? ""} className="campo" />
+              </label>
+              <label className="rotulo min-w-24 flex-[1_1_90px]">
+                Número
+                <input name="numero" maxLength={20} defaultValue={f.numero ?? ""} className="campo" />
+              </label>
+              <label className="rotulo min-w-40 flex-[1_1_160px]">
+                Complemento
+                <input name="complemento" maxLength={80} defaultValue={f.complemento ?? ""} className="campo" />
+              </label>
+              <label className="rotulo min-w-40 flex-[1_1_160px]">
+                Bairro
+                <input name="bairro" maxLength={80} defaultValue={f.bairro ?? ""} className="campo" />
+              </label>
+              <label className="rotulo min-w-32 flex-[1_1_120px]">
+                CEP
+                <input name="cep" inputMode="numeric" maxLength={10} defaultValue={f.cep ?? ""} className="campo font-mono" />
+              </label>
+              <label className="rotulo min-w-40 flex-[1_1_160px]">
+                Cidade
+                <input name="cidade" maxLength={80} defaultValue={f.cidade ?? ""} className="campo" />
+              </label>
+              <label className="rotulo min-w-48 flex-[2_1_200px]">
+                Nome do contato
+                <input name="contato_nome" maxLength={120} defaultValue={f.contato_nome ?? ""} placeholder="Pessoa de referência" className="campo" />
+              </label>
+              <label className="rotulo min-w-48 flex-[2_1_220px]">
+                E-mail do contato
+                <input name="contato_email" type="email" maxLength={200} defaultValue={f.contato_email ?? ""} placeholder="contato@fornecedor.com.br" className="campo" />
+              </label>
+              <label className="rotulo min-w-20 flex-[0_1_80px]">
+                UF
+                <input name="uf" maxLength={2} defaultValue={f.uf ?? ""} className="campo uppercase" />
+              </label>
             </form>
 
             {ehAdmin &&
