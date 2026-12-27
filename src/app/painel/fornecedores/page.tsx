@@ -272,8 +272,8 @@ export default async function Fornecedores({ searchParams }: Props) {
             id={`fornecedor-${f.id}`}
             className={`cartao flex scroll-mt-24 flex-col gap-4 p-5 ${f.ativo ? "" : "opacity-75"}`}
           >
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{f.nome}</h2>
                 <p className="text-sm text-apagado">
                   <span className="font-mono">{cnpjFormatado(f.cnpj)}</span>
@@ -336,11 +336,14 @@ export default async function Fornecedores({ searchParams }: Props) {
                 </div>
               </div>
               {podeEditar ? (
-                <Link href={hrefFornecedor(aberto ? null : f.id)} className={aberto ? "btn-claro" : "btn-escuro"}>
+                <Link
+                  href={hrefFornecedor(aberto ? null : f.id)}
+                  className={`${aberto ? "btn-claro" : "btn-escuro"} ml-auto shrink-0`}
+                >
                   {aberto ? "Fechar" : "Editar"}
                 </Link>
               ) : (
-                <span className="text-sm text-apagado">Só consulta</span>
+                <span className="ml-auto shrink-0 text-sm text-apagado">Só consulta</span>
               )}
             </div>
 
