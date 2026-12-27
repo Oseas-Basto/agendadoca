@@ -15,15 +15,37 @@ function texto(fd: FormData, campo: string, max = 120) {
   return String(fd.get(campo) ?? "").trim().slice(0, max);
 }
 
+/**
+ * Quem pode mexer em fornecedores: admin (todos da empresa) e planejador
+ * (só os dele — o banco confere de novo nas policies da migration 0033).
+ */
 async function contexto() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
-  const { data: perfil } = await supabase.from("usuarios").select("empresa_id, papel").eq("id", user.id).maybeSingle();
-  if (!perfil || perfil.papel !== "admin") voltar("erro", "Só administradores cadastram fornecedores.");
-  return { supabase, empresaId: perfil.empresa_id as string, usuarioId: user.id };
+  const { data: perfil } = await supabase
+    .from("usuarios")
+    .select("empresa_id, papel, ativo")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (!perfil?.ativo || (perfil.papel !== "admin" && perfil.papel !== "planejador")) {
+    voltar("erro", "Só administradores e planejadores cadastram fornecedores.");
+  }
+  return {
+    supabase,
+    empresaId: perfil.empresa_id as string,
+    usuarioId: user.id,
+    papel: perfil.papel as "admin" | "planejador",
+  };
+}
+
+/** Convites, remoção de acesso e desbloqueio por faltas continuam só do admin. */
+async function contextoAdmin() {
+  const ctx = await contexto();
+  if (ctx.papel !== "admin") voltar("erro", "Só administradores fazem isso.");
+  return ctx;
 }
 
 function erroBanco(error: { message: string; code?: string }): never {
@@ -42,10 +64,12 @@ function emailAcesso(fd: FormData): string | null {
 }
 
 export async function criarFornecedor(fd: FormData) {
-  const { supabase, empresaId } = await contexto();
+  const { supabase, empresaId, usuarioId, papel } = await contexto();
   const nome = texto(fd, "nome");
   const cnpj = texto(fd, "cnpj", 20).replace(/\D/g, "");
-  const planejador = texto(fd, "planejador_id", 40) || null;
+  // Planejador cadastra para si mesmo: o responsável é sempre ele, sem
+  // depender do que vier do formulário. Admin escolhe no seletor.
+  const planejador = papel === "planejador" ? usuarioId : texto(fd, "planejador_id", 40) || null;
   if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
   if (!cnpjValido(cnpj)) voltar("erro", "CNPJ inválido. Confira os números.");
   const { error } = await supabase
@@ -53,23 +77,35 @@ export async function criarFornecedor(fd: FormData) {
     .insert({ empresa_id: empresaId, nome, cnpj, planejador_id: planejador, email_acesso: emailAcesso(fd) });
   if (error) erroBanco(error);
   revalidatePath("/painel", "layout");
-  voltar("ok", `${nome} cadastrado. Agora gere o link permanente de acesso ou convide o usuário do fornecedor.`);
+  voltar(
+    "ok",
+    papel === "planejador"
+      ? `${nome} cadastrado e já é seu. Agora gere o link permanente de acesso dele.`
+      : `${nome} cadastrado. Agora gere o link permanente de acesso ou convide o usuário do fornecedor.`,
+  );
 }
 
 export async function salvarFornecedor(fd: FormData) {
-  const { supabase } = await contexto();
+  const { supabase, empresaId, usuarioId, papel } = await contexto();
   const nome = texto(fd, "nome");
   if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
-  const { error } = await supabase
+  // Planejador só salva fornecedor dele e não troca o responsável
+  // (planejador_id nem entra no update); admin salva qualquer um da
+  // empresa e pode trocar o responsável no seletor.
+  let consulta = supabase
     .from("fornecedores")
     .update({
       nome,
-      planejador_id: texto(fd, "planejador_id", 40) || null,
+      ...(papel === "admin" ? { planejador_id: texto(fd, "planejador_id", 40) || null } : {}),
       ativo: fd.get("ativo") === "on",
       email_acesso: emailAcesso(fd),
     })
-    .eq("id", texto(fd, "id", 40));
+    .eq("id", texto(fd, "id", 40))
+    .eq("empresa_id", empresaId);
+  if (papel === "planejador") consulta = consulta.eq("planejador_id", usuarioId);
+  const { data: salvos, error } = await consulta.select("id");
   if (error) erroBanco(error);
+  if (!salvos?.length) voltar("erro", "Fornecedor não encontrado.");
   revalidatePath("/painel", "layout");
   voltar("ok", `${nome} salvo.`);
 }
@@ -77,22 +113,24 @@ export async function salvarFornecedor(fd: FormData) {
 export type EstadoLink = { erro?: string; caminho?: string };
 
 /**
- * Gera o link permanente de acesso do fornecedor (só admin). Um link
+ * Gera o link permanente de acesso do fornecedor (admin, ou o planejador
+ * responsável por ele). Um link
  * ativo por fornecedor: gerar um novo revoga o anterior na hora. O token
  * puro fica guardado (migration 0032) para o link ficar sempre visível
  * e copiável na tela de Fornecedores — o link sozinho não entra, o
  * fornecedor ainda precisa do código enviado ao e-mail de acesso.
  */
 export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): Promise<EstadoLink> {
-  const { supabase, empresaId, usuarioId } = await contexto();
+  const { supabase, empresaId, usuarioId, papel } = await contexto();
   const fornecedorId = texto(fd, "fornecedor_id", 40);
 
-  const { data: fornecedor } = await supabase
+  let consulta = supabase
     .from("fornecedores")
     .select("id, nome, email_acesso")
     .eq("id", fornecedorId)
-    .eq("empresa_id", empresaId)
-    .maybeSingle();
+    .eq("empresa_id", empresaId);
+  if (papel === "planejador") consulta = consulta.eq("planejador_id", usuarioId);
+  const { data: fornecedor } = await consulta.maybeSingle();
   if (!fornecedor) return { erro: "Fornecedor não encontrado." };
 
   const email = (fornecedor.email_acesso as string | null)?.trim().toLowerCase();
@@ -132,16 +170,29 @@ export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): 
     fornecedorId,
     empresaId,
     evento: "link_gerado",
-    detalhe: `gerado pelo admin para ${email}`,
+    detalhe: `gerado pelo ${papel === "admin" ? "admin" : "planejador responsável"} para ${email}`,
   });
   revalidatePath("/painel/fornecedores");
   return { caminho: `/f/${token}` };
 }
 
-/** Revoga o link permanente ativo do fornecedor (só admin). O histórico fica. */
+/**
+ * Revoga o link permanente ativo do fornecedor (admin, ou o planejador
+ * responsável por ele). O histórico fica.
+ */
 export async function revogarLinkFornecedor(fd: FormData) {
-  const { empresaId, usuarioId } = await contexto();
+  const { supabase, empresaId, usuarioId, papel } = await contexto();
   const fornecedorId = texto(fd, "fornecedor_id", 40);
+  // A tabela de links é só do servidor: antes de revogar, conferir que o
+  // fornecedor é da empresa e, sendo planejador, que é dele.
+  let consulta = supabase
+    .from("fornecedores")
+    .select("id")
+    .eq("id", fornecedorId)
+    .eq("empresa_id", empresaId);
+  if (papel === "planejador") consulta = consulta.eq("planejador_id", usuarioId);
+  const { data: fornecedor } = await consulta.maybeSingle();
+  if (!fornecedor) voltar("erro", "Fornecedor não encontrado.");
   const admin = createAdminClient();
   if (!admin) voltar("erro", "Falta configurar SUPABASE_SERVICE_ROLE_KEY no servidor para revogar o link.");
 
@@ -160,14 +211,14 @@ export async function revogarLinkFornecedor(fd: FormData) {
     fornecedorId,
     empresaId,
     evento: "link_revogado",
-    detalhe: "revogado pelo admin",
+    detalhe: `revogado pelo ${papel === "admin" ? "admin" : "planejador responsável"}`,
   });
   revalidatePath("/painel/fornecedores");
   voltar("ok", "Link revogado. O fornecedor não entra mais por ele; gere um novo quando quiser liberar de novo.");
 }
 
 export async function convidarUsuarioFornecedor(fd: FormData) {
-  const { supabase, empresaId, usuarioId } = await contexto();
+  const { supabase, empresaId, usuarioId } = await contextoAdmin();
   const email = texto(fd, "email", 200).toLowerCase();
   const fornecedorId = texto(fd, "fornecedor_id", 40);
   if (!/^\S+@\S+\.\S+$/.test(email)) voltar("erro", "Informe um e-mail válido.");
@@ -188,14 +239,14 @@ export async function convidarUsuarioFornecedor(fd: FormData) {
 }
 
 export async function cancelarConviteFornecedor(fd: FormData) {
-  const { supabase } = await contexto();
+  const { supabase } = await contextoAdmin();
   await supabase.from("convites").delete().eq("id", texto(fd, "id", 40)).is("aceito_em", null);
   revalidatePath("/painel/fornecedores");
   voltar("ok", "Convite cancelado.");
 }
 
 export async function removerUsuarioFornecedor(fd: FormData) {
-  const { supabase } = await contexto();
+  const { supabase } = await contextoAdmin();
   const { error } = await supabase.rpc("remover_usuario_fornecedor", { p_usuario: texto(fd, "id", 40) });
   if (error) voltar("erro", "Não foi possível remover o acesso.");
   revalidatePath("/painel/fornecedores");
@@ -203,7 +254,7 @@ export async function removerUsuarioFornecedor(fd: FormData) {
 }
 
 export async function desbloquearFornecedor(fd: FormData) {
-  const { supabase } = await contexto();
+  const { supabase } = await contextoAdmin();
   const { error } = await supabase.rpc("desbloquear_fornecedor", { p_fornecedor: texto(fd, "id", 40) });
   if (error) voltar("erro", "Não foi possível desbloquear.");
   revalidatePath("/painel/fornecedores");
@@ -222,7 +273,7 @@ export async function convidarPlanejador(
   _anterior: EstadoConvitePlanejador,
   fd: FormData,
 ): Promise<EstadoConvitePlanejador> {
-  const { supabase, empresaId, usuarioId } = await contexto();
+  const { supabase, empresaId, usuarioId } = await contextoAdmin();
   const email = texto(fd, "email", 200).toLowerCase();
   const fornecedorId = texto(fd, "fornecedor_id", 40);
   if (!/^\S+@\S+\.\S+$/.test(email)) return { erro: "Informe um e-mail válido para o planejador." };

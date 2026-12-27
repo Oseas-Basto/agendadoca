@@ -810,7 +810,7 @@ export default async function Configuracoes({ searchParams }: Props) {
       <Secao
         id="equipe"
         titulo="Equipe"
-        descricao="Quem acessa o painel. Administrador: tudo (aprova pedidos, agenda, cadastra contas). Planejador: agenda para os fornecedores dele. Operador: chama o caminhão para a doca e libera a doca. Portaria: check-in e checkout. Fornecedores são convidados em Fornecedores."
+        descricao="Quem acessa o painel. Administrador: tudo (aprova pedidos, agenda, cadastra contas). Planejador: cadastra os fornecedores dele e agenda para eles. Operador: chama o caminhão para a doca e libera a doca. Portaria: check-in e checkout. Fornecedores são convidados em Fornecedores."
       >
         <Equipe membros={membros} convites={convites} nomeEmpresa={nomeEmpresa} usuarioId={user?.id ?? ""} />
       </Secao>
