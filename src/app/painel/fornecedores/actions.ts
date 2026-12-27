@@ -55,6 +55,32 @@ function erroBanco(error: { message: string; code?: string }): never {
   voltar("erro", "Não foi possível salvar. Tente de novo.");
 }
 
+/** Campos de cadastro (razão social, endereço, CEP, telefone): vazio vira null. */
+function dadosCadastro(fd: FormData) {
+  const opcional = (campo: string, max: number) => texto(fd, campo, max) || null;
+  return {
+    razao_social: opcional("razao_social", 160),
+    telefone: opcional("telefone", 30),
+    logradouro: opcional("logradouro", 160),
+    numero: opcional("numero", 20),
+    complemento: opcional("complemento", 80),
+    bairro: opcional("bairro", 80),
+    cidade: opcional("cidade", 80),
+    uf: (opcional("uf", 2) ?? "").toUpperCase() || null,
+    cep: opcional("cep", 10),
+    contato_nome: opcional("contato_nome", 120),
+    contato_email: emailContato(fd),
+  };
+}
+
+/** E-mail do contato do fornecedor (pessoa de referência, não é o do link): vazio vira null. */
+function emailContato(fd: FormData): string | null {
+  const email = texto(fd, "contato_email", 200).toLowerCase();
+  if (!email) return null;
+  if (!/^\S+@\S+\.\S+$/.test(email)) voltar("erro", "Informe um e-mail do contato válido, ou deixe o campo vazio.");
+  return email;
+}
+
 /** E-mail de acesso (para onde vai o código do link permanente): vazio vira null. */
 function emailAcesso(fd: FormData): string | null {
   const email = texto(fd, "email_acesso", 200).toLowerCase();
@@ -74,7 +100,7 @@ export async function criarFornecedor(fd: FormData) {
   if (!cnpjValido(cnpj)) voltar("erro", "CNPJ inválido. Confira os números.");
   const { error } = await supabase
     .from("fornecedores")
-    .insert({ empresa_id: empresaId, nome, cnpj, planejador_id: planejador, email_acesso: emailAcesso(fd) });
+    .insert({ empresa_id: empresaId, nome, cnpj, planejador_id: planejador, email_acesso: emailAcesso(fd), ...dadosCadastro(fd) });
   if (error) erroBanco(error);
   revalidatePath("/painel", "layout");
   voltar(
@@ -99,6 +125,7 @@ export async function salvarFornecedor(fd: FormData) {
       ...(papel === "admin" ? { planejador_id: texto(fd, "planejador_id", 40) || null } : {}),
       ativo: fd.get("ativo") === "on",
       email_acesso: emailAcesso(fd),
+      ...dadosCadastro(fd),
     })
     .eq("id", texto(fd, "id", 40))
     .eq("empresa_id", empresaId);
@@ -314,4 +341,121 @@ export async function convidarPlanejador(
   }
   revalidatePath("/painel/fornecedores");
   return { token: convite.token as string, email };
+}
+
+
+export type DadosCnpj = {
+  nome: string;
+  razaoSocial: string;
+  email: string;
+  telefone: string;
+  logradouro: string;
+  numero: string;
+  complemento: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
+  cep: string;
+  situacao: string;
+};
+
+/** "EMPRESA DE TESTE LTDA" → "Empresa de Teste LTDA" (a Receita vem em caixa alta). */
+function titulo(valor: unknown): string {
+  const texto = String(valor ?? "").trim();
+  if (!texto || texto !== texto.toUpperCase()) return texto;
+  const manter = new Set(["LTDA", "SA", "S/A", "EIRELI", "ME", "EPP", "MEI", "UF"]);
+  const minusculas = new Set(["de", "da", "do", "das", "dos", "e", "em"]);
+  return texto
+    .toLowerCase()
+    .split(/\s+/)
+    .map((p, i) => {
+      const maiuscula = p.toUpperCase();
+      if (manter.has(maiuscula)) return maiuscula;
+      if (i > 0 && minusculas.has(p)) return p;
+      return p.charAt(0).toUpperCase() + p.slice(1);
+    })
+    .join(" ");
+}
+
+function formatarCep(valor: unknown): string {
+  const d = String(valor ?? "").replace(/\D/g, "");
+  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}
+
+function formatarTelefone(valor: unknown): string {
+  const d = String(valor ?? "").replace(/\D/g, "");
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return String(valor ?? "").trim();
+}
+
+async function buscarJson(url: string): Promise<Record<string, unknown> | null> {
+  try {
+    const resposta = await fetch(url, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(8000),
+      // CNPJ muda pouco: cache de 1 dia poupa a API pública.
+      next: { revalidate: 86400 },
+    });
+    if (!resposta.ok) return null;
+    return (await resposta.json()) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Consulta pública do CNPJ (base da Receita) para preencher o cadastro
+ * de fornecedor. Roda no servidor, só para admin/planejador logado, e
+ * devolve null em qualquer falha — o cadastro nunca trava por isso.
+ * Fonte principal: BrasilAPI; reserva: ReceitaWS.
+ */
+export async function consultarCnpj(cnpjBruto: string): Promise<DadosCnpj | null> {
+  await contexto();
+  const cnpj = String(cnpjBruto ?? "").replace(/\D/g, "");
+  if (!cnpjValido(cnpj)) return null;
+
+  const brasilApi = await buscarJson(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
+  if (brasilApi?.razao_social) {
+    const razaoSocial = titulo(brasilApi.razao_social);
+    const fantasia = titulo(brasilApi.nome_fantasia);
+    const tipoLogradouro = titulo(brasilApi.descricao_tipo_de_logradouro);
+    const logradouro = titulo(brasilApi.logradouro);
+    return {
+      nome: fantasia || razaoSocial,
+      razaoSocial,
+      email: String(brasilApi.email ?? "").trim().toLowerCase(),
+      telefone: formatarTelefone(brasilApi.ddd_telefone_1),
+      logradouro: [tipoLogradouro, logradouro].filter(Boolean).join(" "),
+      numero: String(brasilApi.numero ?? "").trim(),
+      complemento: titulo(brasilApi.complemento),
+      bairro: titulo(brasilApi.bairro),
+      cidade: titulo(brasilApi.municipio),
+      uf: String(brasilApi.uf ?? "").trim().toUpperCase(),
+      cep: formatarCep(brasilApi.cep),
+      situacao: titulo(brasilApi.descricao_situacao_cadastral) || "Sem informação",
+    };
+  }
+
+  const receitaWs = await buscarJson(`https://receitaws.com.br/v1/cnpj/${cnpj}`);
+  if (receitaWs?.nome && receitaWs.status !== "ERROR") {
+    const razaoSocial = titulo(receitaWs.nome);
+    const fantasia = titulo(receitaWs.fantasia);
+    return {
+      nome: fantasia || razaoSocial,
+      razaoSocial,
+      email: String(receitaWs.email ?? "").trim().toLowerCase(),
+      telefone: formatarTelefone(receitaWs.telefone),
+      logradouro: titulo(receitaWs.logradouro),
+      numero: String(receitaWs.numero ?? "").trim(),
+      complemento: titulo(receitaWs.complemento),
+      bairro: titulo(receitaWs.bairro),
+      cidade: titulo(receitaWs.municipio),
+      uf: String(receitaWs.uf ?? "").trim().toUpperCase(),
+      cep: formatarCep(receitaWs.cep),
+      situacao: titulo(receitaWs.situacao) || "Sem informação",
+    };
+  }
+
+  return null;
 }
