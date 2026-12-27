@@ -68,8 +68,15 @@ function SelectPlanejador({ planejadores, valor }: { planejadores: Planejador[];
 export default async function Fornecedores({ searchParams }: Props) {
   const { ok, erro, q, editar } = await searchParams;
   const busca = (q ?? "").trim().slice(0, 120);
-  await exigirPapel(["admin"]);
+  // Admin e planejador veem todos os fornecedores da empresa (para
+  // pesquisar e saber de qual planejador cada um é); editar e gerar
+  // link, o planejador só faz nos dele — as actions e o banco conferem.
+  const papel = await exigirPapel(["admin", "planejador"]);
+  const ehAdmin = papel === "admin";
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   const [{ data: fornData }, { data: planData }, { data: usuData }, { data: convData }, { data: convPlanData }, { data: empresa }] =
     await Promise.all([
@@ -77,20 +84,28 @@ export default async function Fornecedores({ searchParams }: Props) {
         .from("fornecedores")
         .select("id, nome, cnpj, planejador_id, ativo, faltas, bloqueado, email_acesso")
         .order("nome"),
+      // Nomes dos planejadores: admin e planejador veem (para saber de
+      // quem é cada fornecedor na pesquisa).
       supabase.from("usuarios").select("id, nome").eq("papel", "planejador").eq("ativo", true).order("nome"),
-      supabase.from("usuarios_fornecedor").select("id, fornecedor_id, nome, email").order("nome"),
-      supabase
-        .from("convites")
-        .select("id, email, token, expira_em, fornecedor_id")
-        .not("fornecedor_id", "is", null)
-        .is("aceito_em", null)
-        .gt("expira_em", new Date().toISOString()),
-      supabase
-        .from("convites")
-        .select("id, email, token, expira_em, planejador_de_fornecedor_id")
-        .not("planejador_de_fornecedor_id", "is", null)
-        .is("aceito_em", null)
-        .gt("expira_em", new Date().toISOString()),
+      ehAdmin
+        ? supabase.from("usuarios_fornecedor").select("id, fornecedor_id, nome, email").order("nome")
+        : Promise.resolve({ data: [] }),
+      ehAdmin
+        ? supabase
+            .from("convites")
+            .select("id, email, token, expira_em, fornecedor_id")
+            .not("fornecedor_id", "is", null)
+            .is("aceito_em", null)
+            .gt("expira_em", new Date().toISOString())
+        : Promise.resolve({ data: [] }),
+      ehAdmin
+        ? supabase
+            .from("convites")
+            .select("id, email, token, expira_em, planejador_de_fornecedor_id")
+            .not("planejador_de_fornecedor_id", "is", null)
+            .is("aceito_em", null)
+            .gt("expira_em", new Date().toISOString())
+        : Promise.resolve({ data: [] }),
       supabase.from("empresas").select("nome").maybeSingle(),
     ]);
   const fornecedores = (fornData ?? []) as Fornecedor[];
@@ -101,13 +116,11 @@ export default async function Fornecedores({ searchParams }: Props) {
   const nomeEmpresa = (empresa?.nome as string | undefined) ?? "o armazém";
 
   // Links permanentes e últimos acessos: tabelas só do servidor (service
-  // role), sempre filtradas pela empresa do admin logado. O caminho do
-  // link ativo vai para a tela (só admin) para ficar visível e copiável;
-  // o hash do token nunca vai para a tela.
+  // role), filtradas pela empresa de quem está logado. O caminho do link
+  // (token) só é buscado para fornecedores que a pessoa pode editar —
+  // admin: todos; planejador: só os dele. De fornecedor alheio, o
+  // planejador só sabe que existe link ativo, nunca o endereço dele.
   const admin = createAdminClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
   const { data: perfil } = user
     ? await supabase.from("usuarios").select("empresa_id").eq("id", user.id).maybeSingle()
     : { data: null };
@@ -115,25 +128,43 @@ export default async function Fornecedores({ searchParams }: Props) {
   const linkAtivoDesde = new Map<string, string>();
   const linkCaminho = new Map<string, string>();
   const ultimoAcesso = new Map<string, string>();
-  if (admin && empresaId) {
-    const [{ data: links }, { data: acessos }] = await Promise.all([
+  const idsVisiveis = fornecedores.map((f) => f.id);
+  const idsEditaveis = fornecedores
+    .filter((f) => ehAdmin || f.planejador_id === user?.id)
+    .map((f) => f.id);
+  if (admin && empresaId && idsVisiveis.length > 0) {
+    const [{ data: links }, { data: linksEditaveis }, { data: acessos }] = await Promise.all([
       admin
         .from("fornecedor_links")
-        .select("fornecedor_id, criado_em, token")
-        .eq("empresa_id", empresaId)
-        .is("revogado_em", null),
-      admin
-        .from("acessos_fornecedor")
         .select("fornecedor_id, criado_em")
         .eq("empresa_id", empresaId)
-        .eq("evento", "login_sucesso")
-        .order("criado_em", { ascending: false })
-        .limit(200),
+        .in("fornecedor_id", idsVisiveis)
+        .is("revogado_em", null),
+      idsEditaveis.length > 0
+        ? admin
+            .from("fornecedor_links")
+            .select("fornecedor_id, token")
+            .eq("empresa_id", empresaId)
+            .in("fornecedor_id", idsEditaveis)
+            .is("revogado_em", null)
+        : Promise.resolve({ data: [] }),
+      idsEditaveis.length > 0
+        ? admin
+            .from("acessos_fornecedor")
+            .select("fornecedor_id, criado_em")
+            .eq("empresa_id", empresaId)
+            .in("fornecedor_id", idsEditaveis)
+            .eq("evento", "login_sucesso")
+            .order("criado_em", { ascending: false })
+            .limit(200)
+        : Promise.resolve({ data: [] }),
     ]);
     for (const l of links ?? []) {
       linkAtivoDesde.set(l.fornecedor_id as string, l.criado_em as string);
+    }
+    for (const l of linksEditaveis ?? []) {
       // Links gerados antes da migration 0032 não têm o token guardado:
-      // ficam sem caminho até o admin gerar um novo uma vez.
+      // ficam sem caminho até gerar um novo uma vez.
       if (l.token) linkCaminho.set(l.fornecedor_id as string, `/f/${l.token as string}`);
     }
     for (const a of acessos ?? []) {
@@ -157,9 +188,19 @@ export default async function Fornecedores({ searchParams }: Props) {
         <span className="text-sm text-apagado">Quem pode agendar entregas e retiradas</span>
         <h1 className="text-3xl font-bold tracking-tight">Fornecedores</h1>
         <p className="text-sm text-apagado">
-          Caminho recomendado: cadastre o fornecedor com o e-mail de acesso e gere o <b>link permanente</b>. Ele abre o
-          link e entra com o código enviado a esse e-mail, sem senha. O convite com senha fica como alternativa dentro
-          de cada fornecedor.
+          {ehAdmin ? (
+            <>
+              Caminho recomendado: cadastre o fornecedor com o e-mail de acesso e gere o <b>link permanente</b>. Ele
+              abre o link e entra com o código enviado a esse e-mail, sem senha. O convite com senha fica como
+              alternativa dentro de cada fornecedor.
+            </>
+          ) : (
+            <>
+              Pesquise qualquer fornecedor da empresa e veja de qual planejador ele é. Nos <b>seus</b> fornecedores,
+              você cadastra, edita e gera o <b>link permanente</b> de acesso (código por e-mail, sem senha); nos dos
+              outros, é só consulta.
+            </>
+          )}
         </p>
       </div>
 
@@ -170,7 +211,7 @@ export default async function Fornecedores({ searchParams }: Props) {
       )}
       <AvisoErro mensagem={erro} />
 
-      {planejadores.length === 0 && (
+      {ehAdmin && planejadores.length === 0 && (
         <p className="rounded-lg bg-amber-100 px-4 py-3 text-sm text-amber-950">
           Nenhum planejador cadastrado ainda.{" "}
           <Link href="/painel/configuracoes#equipe" className="font-semibold underline underline-offset-2">
@@ -191,10 +232,12 @@ export default async function Fornecedores({ searchParams }: Props) {
           CNPJ
           <input name="cnpj" required inputMode="numeric" placeholder="00.000.000/0000-00" className="campo font-mono" />
         </label>
-        <label className="rotulo">
-          Planejador responsável
-          <SelectPlanejador planejadores={planejadores} />
-        </label>
+        {ehAdmin && (
+          <label className="rotulo">
+            Planejador responsável
+            <SelectPlanejador planejadores={planejadores} />
+          </label>
+        )}
         <label className="rotulo sm:col-span-2">
           E-mail de acesso (recebe o código do link permanente)
           <input name="email_acesso" type="email" maxLength={200} placeholder="contato@fornecedor.com.br" className="campo" />
@@ -209,7 +252,9 @@ export default async function Fornecedores({ searchParams }: Props) {
 
       {fornecedores.length === 0 ? (
         <p className="cartao p-6 text-center text-apagado">
-          Nenhum fornecedor cadastrado ainda. Use “Cadastrar novo fornecedor” acima para começar.
+          {ehAdmin
+            ? "Nenhum fornecedor cadastrado ainda. Use “Cadastrar novo fornecedor” acima para começar."
+            : "Nenhum fornecedor cadastrado ainda. Use “Cadastrar novo fornecedor” acima — ele já fica como seu."}
         </p>
       ) : (
         <BuscaFornecedor
@@ -219,7 +264,8 @@ export default async function Fornecedores({ searchParams }: Props) {
             const daqui = usuarios.filter((u) => u.fornecedor_id === f.id);
             const pendentes = convites.filter((c) => c.fornecedor_id === f.id);
             const convitePlanejador = convitesPlanejador.find((c) => c.planejador_de_fornecedor_id === f.id);
-            const aberto = editar === f.id;
+            const podeEditar = ehAdmin || f.planejador_id === user?.id;
+            const aberto = podeEditar && editar === f.id;
             const planejadorNome = f.planejador_id ? nomePlanejador.get(f.planejador_id) : null;
             return {
               id: f.id,
@@ -237,7 +283,9 @@ export default async function Fornecedores({ searchParams }: Props) {
                 <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{f.nome}</h2>
                 <p className="text-sm text-apagado">
                   <span className="font-mono">{cnpjFormatado(f.cnpj)}</span>
-                  {planejadorNome ? ` · Planejador: ${planejadorNome}` : " · Sem planejador responsável"}
+                  {planejadorNome
+                    ? ` · Planejador: ${planejadorNome}${!ehAdmin && f.planejador_id === user?.id ? " (você)" : ""}`
+                    : " · Sem planejador responsável"}
                   {f.email_acesso ? (
                     <>
                       {" · "}
@@ -279,9 +327,13 @@ export default async function Fornecedores({ searchParams }: Props) {
                   )}
                 </div>
               </div>
-              <Link href={hrefFornecedor(aberto ? null : f.id)} className={aberto ? "btn-claro" : "btn-escuro"}>
-                {aberto ? "Fechar" : "Editar"}
-              </Link>
+              {podeEditar ? (
+                <Link href={hrefFornecedor(aberto ? null : f.id)} className={aberto ? "btn-claro" : "btn-escuro"}>
+                  {aberto ? "Fechar" : "Editar"}
+                </Link>
+              ) : (
+                <span className="text-sm text-apagado">Só consulta</span>
+              )}
             </div>
 
             {aberto && (
@@ -293,10 +345,12 @@ export default async function Fornecedores({ searchParams }: Props) {
                 <input name="nome" required maxLength={120} defaultValue={f.nome} className="campo" />
                 <span className="font-mono text-xs font-normal text-apagado">{cnpjFormatado(f.cnpj)}</span>
               </label>
-              <label className="rotulo min-w-48 flex-[2_1_200px]">
-                Planejador responsável
-                <SelectPlanejador planejadores={planejadores} valor={f.planejador_id} />
-              </label>
+              {ehAdmin && (
+                <label className="rotulo min-w-48 flex-[2_1_200px]">
+                  Planejador responsável
+                  <SelectPlanejador planejadores={planejadores} valor={f.planejador_id} />
+                </label>
+              )}
               <label className="rotulo min-w-48 flex-[2_1_220px]">
                 E-mail de acesso (código do link)
                 <input
@@ -315,7 +369,8 @@ export default async function Fornecedores({ searchParams }: Props) {
               <BotaoEnviar classe="btn-claro min-h-12">Salvar alterações</BotaoEnviar>
             </form>
 
-            {!f.planejador_id &&
+            {ehAdmin &&
+              !f.planejador_id &&
               (convitePlanejador ? (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[#9CA3AF] p-4">
                   <div className="flex min-w-0 flex-col">
@@ -353,12 +408,14 @@ export default async function Fornecedores({ searchParams }: Props) {
                   {f.bloqueado ? <b>Bloqueado por faltas. </b> : null}
                   {f.faltas} {f.faltas === 1 ? "falta registrada" : "faltas registradas"} (não compareceu).
                 </span>
-                <form action={desbloquearFornecedor}>
-                  <input type="hidden" name="id" value={f.id} />
-                  <BotaoEnviar classe="btn-claro text-sm" pendente="…">
-                    {f.bloqueado ? "Desbloquear e zerar faltas" : "Zerar faltas"}
-                  </BotaoEnviar>
-                </form>
+                {ehAdmin && (
+                  <form action={desbloquearFornecedor}>
+                    <input type="hidden" name="id" value={f.id} />
+                    <BotaoEnviar classe="btn-claro text-sm" pendente="…">
+                      {f.bloqueado ? "Desbloquear e zerar faltas" : "Zerar faltas"}
+                    </BotaoEnviar>
+                  </form>
+                )}
               </div>
             )}
 
@@ -378,6 +435,7 @@ export default async function Fornecedores({ searchParams }: Props) {
               />
             </div>
 
+            {ehAdmin && (
             <details className="border-t border-linha pt-3">
               <summary className="cursor-pointer text-sm font-semibold uppercase tracking-wider text-apagado">
                 Acesso com senha — alternativa (convite)
@@ -448,6 +506,7 @@ export default async function Fornecedores({ searchParams }: Props) {
               </form>
               </div>
             </details>
+            )}
               </>
             )}
               </article>

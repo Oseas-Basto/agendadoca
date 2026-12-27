@@ -105,6 +105,7 @@ export function MenuLateral({
     ],
     planejador: [
       { href: "/painel/agendamentos", nome: "Meus agendamentos", icone: "agendamentos" },
+      { href: "/painel/fornecedores", nome: "Fornecedores", icone: "fornecedores" },
       { href: "/painel/ocorrencias", nome: "Ocorrências", icone: "ocorrencias", contador: ocorrencias },
       { href: "/painel/indicadores", nome: "Indicadores", icone: "indicadores" },
     ],

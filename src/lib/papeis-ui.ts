@@ -14,7 +14,7 @@ export const NOMES_PAPEL: Record<Papel, string> = {
 /** O que cada papel pode fazer, em uma frase — mostrado ao escolher o papel. */
 export const DESCRICOES_PAPEL: Record<Papel, string> = {
   admin: "Tudo: aprova pedidos, agenda, cadastra contas e altera as configurações.",
-  planejador: "Agenda para os fornecedores dele.",
+  planejador: "Cadastra os fornecedores dele e agenda para eles.",
   operador: "Chama o caminhão para a doca, libera a doca e confere os documentos.",
   portaria: "Check-in e check-out na portaria.",
   fiscal: "Confere os documentos e a NF no recebimento.",
