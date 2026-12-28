@@ -182,7 +182,7 @@ export async function garantirContaFornecedor(
 
   const { data: daEquipe } = await admin.from("usuarios").select("id").eq("email", email).maybeSingle();
   if (daEquipe) {
-    return { ok: false, erro: "Este e-mail é de alguém da equipe do armazém. Peça ao armazém para cadastrar outro e-mail de acesso." };
+    return { ok: false, erro: "Este e-mail é de alguém da equipe do armazém. Peça ao armazém para cadastrar outro e-mail de contato." };
   }
 
   const usuarioId = await acharOuCriarUsuarioAuth(admin, email);
@@ -194,7 +194,7 @@ export async function garantirContaFornecedor(
   // `usuarios` (ex.: trocou o e-mail do login): confere também pelo id.
   const { data: equipePeloId } = await admin.from("usuarios").select("id").eq("id", usuarioId).maybeSingle();
   if (equipePeloId) {
-    return { ok: false, erro: "Este e-mail é de alguém da equipe do armazém. Peça ao armazém para cadastrar outro e-mail de acesso." };
+    return { ok: false, erro: "Este e-mail é de alguém da equipe do armazém. Peça ao armazém para cadastrar outro e-mail de contato." };
   }
 
   const { data: vinculo } = await admin
@@ -209,7 +209,7 @@ export async function garantirContaFornecedor(
     }
     return {
       ok: false,
-      erro: "Este e-mail já está ligado a outro fornecedor. Peça ao armazém para cadastrar um e-mail de acesso só para a sua empresa.",
+      erro: "Este e-mail já está ligado a outro fornecedor. Peça ao armazém para cadastrar um e-mail de contato só para a sua empresa.",
     };
   }
 
