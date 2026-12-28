@@ -250,6 +250,11 @@ export default async function Agenda({ searchParams }: Props) {
         .is("saida_em", null)
         .order("entrada_em")
     : { data: [] };
+  // Ocorrências esperando o planejador (só fazem sentido no dia de hoje)
+  const { count: ocorrenciasPendentes } = ehHoje
+    ? await supabase.from("ocorrencias").select("id", { count: "exact", head: true }).eq("status", "pendente")
+    : { count: 0 };
+
   const avulsas = (avulsasData ?? []) as unknown as {
     id: string;
     tipo: "veiculo_sem_agendamento" | "outra_entrega";
@@ -345,6 +350,63 @@ export default async function Agenda({ searchParams }: Props) {
     ...(ehHoje ? [{ rotulo: "Docas livres agora", valor: livresAgora, classe: "text-green-800" }] : []),
   ].filter((k) => k.valor > 0);
 
+  // "Atenção hoje": só o que pede ação de quem abre a agenda, com link para
+  // onde resolve. Sem nenhum item, nada é renderizado (espaço em branco).
+  const ativosDia = agendamentos.filter((a) => ATIVOS.includes(a.status));
+  const nomeDe = (a: Agendamento) => nomeTransportadora(a) ?? a.fornecedor ?? a.codigo;
+  const detalhe = (lista: Agendamento[]) =>
+    lista.length ? `${nomeDe(lista[0])} · ${hora(lista[0].inicio)}${lista.length > 1 ? ` e mais ${lista.length - 1}` : ""}` : "";
+  const semLiberacao = ehHoje ? ativosDia.filter((a) => a.status === "chegou" && a.precisa_liberacao) : [];
+  const atrasados = ehHoje ? agendamentos.filter(atrasado) : [];
+  const estadiaCritica = ehHoje
+    ? ativosDia.filter(
+        (a) =>
+          (a.status === "chegou" || a.status === "em_doca") &&
+          a.chegou_em &&
+          tempoRestanteEstadia(a.chegou_em, limiteMin, agora).restanteMin <= 60,
+      )
+    : [];
+  const docsProblema = ativosDia.filter(
+    (a) => a.docs_status === "pendencia" || a.notas_fiscais.some((n) => (n.alertas?.length ?? 0) > 0),
+  );
+  const aguardandoAprovacao = agendamentos.filter((a) => a.status === "solicitado");
+  const prioritarios = ativosDia.filter((a) => a.prioritaria);
+  const docasBloqueadasDia = new Set(bloqueiosDia.map((b) => b.doca_id).filter((id): id is string => !!id)).size;
+
+  const alertas: { titulo: string; detalhe: string; href: string; classe: string }[] = [
+    ...(semLiberacao.length
+      ? [{ titulo: `${semLiberacao.length} chegou sem agendamento aprovado`, detalhe: detalhe(semLiberacao), href: "#fila", classe: "border-red-700 bg-red-50" }]
+      : []),
+    ...(atrasados.length
+      ? [{ titulo: `${atrasados.length} ${atrasados.length === 1 ? "horário atrasado" : "horários atrasados"} (não chegou)`, detalhe: detalhe(atrasados), href: "#linha-do-tempo", classe: "border-red-700 bg-red-50" }]
+      : []),
+    ...(estadiaCritica.length
+      ? [{ titulo: `${estadiaCritica.length} perto do limite de estadia (${duracaoTexto(limiteMin)})`, detalhe: detalhe(estadiaCritica), href: "#docas-agora", classe: "border-red-700 bg-red-50" }]
+      : []),
+    ...(docsProblema.length
+      ? [
+          {
+            titulo: `${docsProblema.length} com pendência de documentos / alerta na NF`,
+            detalhe: detalhe(docsProblema),
+            href: docsProblema.length === 1 ? `/painel/recebimento/${docsProblema[0].id}` : "/painel/recebimento",
+            classe: "border-amber-600 bg-amber-50",
+          },
+        ]
+      : []),
+    ...(ocorrenciasPendentes
+      ? [{ titulo: `${ocorrenciasPendentes} ${ocorrenciasPendentes === 1 ? "ocorrência aguardando" : "ocorrências aguardando"} o planejador`, detalhe: "Falta, sobra, avaria e outras divergências", href: "/painel/ocorrencias", classe: "border-amber-600 bg-amber-50" }]
+      : []),
+    ...(aguardandoAprovacao.length && decide
+      ? [{ titulo: `${aguardandoAprovacao.length} aguardando aprovação`, detalhe: detalhe(aguardandoAprovacao), href: "/painel/solicitacoes", classe: "border-amber-600 bg-amber-50" }]
+      : []),
+    ...(prioritarios.length
+      ? [{ titulo: `${prioritarios.length} ${prioritarios.length === 1 ? "carga prioritária" : "cargas prioritárias"} neste dia`, detalhe: detalhe(prioritarios), href: "#linha-do-tempo", classe: "border-marca bg-white" }]
+      : []),
+    ...(docasBloqueadasDia > 0
+      ? [{ titulo: `${docasBloqueadasDia} ${docasBloqueadasDia === 1 ? "doca bloqueada" : "docas bloqueadas"} neste dia`, detalhe: bloqueiosDia.find((b) => b.doca_id)?.motivo ?? "", href: ehHoje ? "#docas-agora" : "#linha-do-tempo", classe: "border-amber-600 bg-amber-50" }]
+      : []),
+  ];
+
   return (
     <main className="flex flex-col gap-6 p-4 sm:p-8">
       {ehHoje && <AutoAtualizar segundos={30} />}
@@ -368,14 +430,38 @@ export default async function Agenda({ searchParams }: Props) {
 
       <div className="flex flex-wrap items-start gap-4">
         <CalendarioMes mes={mes} diaSelecionado={dia} hoje={hoje} contagem={contagem} />
-        {kpis.length > 0 && (
-          <div className="grid min-w-0 flex-[999_1_420px] grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
-            {kpis.map((k) => (
-              <div key={k.rotulo} className="cartao flex flex-col gap-1 px-4 py-3">
-                <span className="text-sm text-apagado">{k.rotulo}</span>
-                <span className={`font-mono text-3xl font-bold ${k.classe}`}>{k.valor}</span>
+        {(kpis.length > 0 || alertas.length > 0) && (
+          <div className="flex min-w-0 flex-[999_1_420px] flex-col gap-3">
+            {kpis.length > 0 && (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
+                {kpis.map((k) => (
+                  <div key={k.rotulo} className="cartao flex flex-col gap-1 px-4 py-3">
+                    <span className="text-sm text-apagado">{k.rotulo}</span>
+                    <span className={`font-mono text-3xl font-bold ${k.classe}`}>{k.valor}</span>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+            {alertas.length > 0 && (
+              <section aria-labelledby="atencao-hoje" className="flex flex-col gap-2">
+                <h2 id="atencao-hoje" className="text-base font-semibold">
+                  Atenção {ehHoje ? "hoje" : "neste dia"}
+                </h2>
+                <ul className="flex flex-col gap-2">
+                  {alertas.map((alerta) => (
+                    <li key={alerta.titulo}>
+                      <Link
+                        href={alerta.href}
+                        className={`flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl border-l-4 px-4 py-2.5 hover:brightness-[0.98] ${alerta.classe}`}
+                      >
+                        <span className="font-semibold">{alerta.titulo}</span>
+                        {alerta.detalhe && <span className="text-sm text-apagado">{alerta.detalhe}</span>}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </div>
         )}
       </div>
