@@ -275,6 +275,7 @@ export default async function Fornecedores({ searchParams }: Props) {
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{f.nome}</h2>
+                {!aberto && (
                 <p className="text-sm text-apagado">
                   <span className="font-mono">{cnpjFormatado(f.cnpj)}</span>
                   {planejadorNome
@@ -297,6 +298,7 @@ export default async function Fornecedores({ searchParams }: Props) {
                     </>
                   )}
                 </p>
+                )}
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {f.ativo ? (
                     <Selo classe="bg-green-100 text-green-900">Ativo</Selo>
@@ -346,9 +348,13 @@ export default async function Fornecedores({ searchParams }: Props) {
             <form action={salvarFornecedor} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12">
               <input type="hidden" name="id" value={f.id} />
               <label className={`rotulo sm:col-span-2 ${ehAdmin ? "xl:col-span-6" : "xl:col-span-11"}`}>
-                Nome
+                <span>
+                  Nome{" "}
+                  <span className="font-mono text-xs font-normal text-apagado">
+                    · CNPJ {cnpjFormatado(f.cnpj)}
+                  </span>
+                </span>
                 <input name="nome" required maxLength={120} defaultValue={f.nome} className="campo" />
-                <span className="font-mono text-xs font-normal text-apagado">{cnpjFormatado(f.cnpj)}</span>
               </label>
               {ehAdmin && (
                 <label className="rotulo xl:col-span-5">
