@@ -218,13 +218,20 @@ export default async function Agenda({ searchParams }: Props) {
   const diaSemana = new Date(`${dia}T12:00:00Z`).getUTCDay();
 
   const supabase = await createClient();
-  const papel = await barrarPortaria();
-  const decide = podeDecidir(papel);
-  const chama = podeChamarDoca(papel);
-  // Ocorrências aguardando o planejador: só admin e planejador veem esse alerta.
-  const veOcorrencias = papel === "admin" || papel === "planejador";
-
-  const [{ data: lista, error }, { data: doMes }, { data: unidadeData }, { data: janelaData }, patio] = await Promise.all([
+  // Tudo que não depende de outra consulta vai junto, em paralelo — inclusive
+  // a conferência do papel, que antes esperava sozinha antes de buscar qualquer
+  // dado. Trocar de dia/mês recarrega esta página; cada ida ao banco em série
+  // era tempo de tela parada. Quem não pode ficar na tela continua barrado
+  // (redirect) e o banco só entrega dados da própria empresa (RLS).
+  const [
+    papel,
+    { data: lista, error },
+    { data: doMes },
+    { data: unidadeData },
+    { data: janelaData },
+    { data: avulsasData },
+  ] = await Promise.all([
+    barrarPortaria(),
     supabase
       .from("agendamentos")
       .select(SELECT_AGENDAMENTO)
@@ -239,23 +246,26 @@ export default async function Agenda({ searchParams }: Props) {
       .lt("inicio", `${somarMeses(mes, 1)}-01T00:00:00-03:00`)
       .not("status", "in", "(recusado,cancelado)")
       .limit(5000),
-    supabase.from("unidades").select("id, capacidade_descarga, capacidade_carga, limite_espera_min").order("criado_em").limit(1).maybeSingle(),
+    supabase
+      .from("unidades")
+      .select("id, capacidade_descarga, capacidade_carga, limite_espera_min, conferencia_documental")
+      .order("criado_em")
+      .limit(1)
+      .maybeSingle(),
     supabase.from("janelas_unidade").select("hora_inicio, hora_fim").eq("dia_semana", diaSemana).limit(1).maybeSingle(),
-    lerPatio(supabase),
+    // Quem entrou sem agendamento e ainda está dentro (só no dia de hoje)
+    ehHoje
+      ? supabase
+          .from("entradas")
+          .select("id, tipo, placa, pessoa_nome, empresa_origem, entrada_em, setor")
+          .is("saida_em", null)
+          .order("entrada_em")
+      : Promise.resolve({ data: [] }),
   ]);
-
-  // Quem entrou sem agendamento e ainda está dentro (só no dia de hoje)
-  const { data: avulsasData } = ehHoje
-    ? await supabase
-        .from("entradas")
-        .select("id, tipo, placa, pessoa_nome, empresa_origem, entrada_em, setor")
-        .is("saida_em", null)
-        .order("entrada_em")
-    : { data: [] };
-  // Ocorrências esperando o planejador (só hoje, e só para admin/planejador)
-  const { count: ocorrenciasPendentes } = ehHoje && veOcorrencias
-    ? await supabase.from("ocorrencias").select("id", { count: "exact", head: true }).eq("status", "pendente")
-    : { count: 0 };
+  const decide = podeDecidir(papel);
+  const chama = podeChamarDoca(papel);
+  // Ocorrências aguardando o planejador: só admin e planejador veem esse alerta.
+  const veOcorrencias = papel === "admin" || papel === "planejador";
 
   const avulsas = (avulsasData ?? []) as unknown as {
     id: string;
@@ -267,18 +277,26 @@ export default async function Agenda({ searchParams }: Props) {
     setor: string;
   }[];
 
-  // Bloqueios que pegam o dia aberto (doca específica ou unidade inteira),
-  // para a linha do tempo não chamar de "Livre" um horário bloqueado.
+  // Segunda rodada, também em paralelo: o pátio e os bloqueios do dia dependem
+  // da unidade; as ocorrências dependem do papel. A unidade já buscada é
+  // passada ao lerPatio para ele não buscar a mesma unidade de novo em série.
   const unidadeId = (unidadeData as { id?: string } | null)?.id;
-  const { data: bloqueiosData } = unidadeId
-    ? await supabase
-        .from("bloqueios")
-        .select("doca_id, inicio, fim, motivo")
-        .eq("unidade_id", unidadeId)
-        .lt("inicio", ate)
-        .gt("fim", de)
-        .order("inicio")
-    : { data: [] };
+  const [patio, { data: bloqueiosData }, { count: ocorrenciasPendentes }] = await Promise.all([
+    lerPatio(supabase, unidadeData as { id: string; conferencia_documental: boolean | null } | null),
+    unidadeId
+      ? supabase
+          .from("bloqueios")
+          .select("doca_id, inicio, fim, motivo")
+          .eq("unidade_id", unidadeId)
+          .lt("inicio", ate)
+          .gt("fim", de)
+          .order("inicio")
+      : Promise.resolve({ data: [] }),
+    // Ocorrências esperando o planejador (só hoje, e só para admin/planejador)
+    ehHoje && veOcorrencias
+      ? supabase.from("ocorrencias").select("id", { count: "exact", head: true }).eq("status", "pendente")
+      : Promise.resolve({ count: 0 }),
+  ]);
   const bloqueiosDia = (bloqueiosData ?? []) as BloqueioDia[];
   const bloqueioUnidade = bloqueiosDia.find((b) => b.doca_id === null) ?? null;
 
