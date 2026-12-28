@@ -151,39 +151,58 @@ function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; 
     const a = sit.agendamento;
     const passou = new Date(a.fim).getTime() < Date.now();
     const outras = patio.livresPara(a.operacao).filter((d) => d.id !== doca.id);
+    const nome = nomeTransportadora(a) ?? a.fornecedor ?? "—";
+    // Compacta, no mesmo tamanho das livres: só Ocupada, quem está nela e
+    // "Detalhes". Placa, tempo e ações aparecem ao expandir — assim uma doca
+    // ocupada não estica a fileira inteira.
     return (
-      <article className="cartao flex min-w-0 flex-col gap-2 border-l-4 border-l-marca px-3.5 py-3">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="font-semibold">{doca.nome}</h3>
-          <span className="text-xs font-semibold text-aco">Ocupada</span>
+      <details className="group cartao min-h-[104px] min-w-0 border-l-4 border-l-marca px-3.5 py-3 sm:open:col-span-2">
+        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+          <span className="flex flex-col gap-0.5 group-open:hidden">
+            <span className="font-semibold">{doca.nome}</span>
+            <span className="text-sm font-semibold text-aco">Ocupada</span>
+            <span className="truncate text-sm" title={nome}>
+              {nome}
+            </span>
+            <span className="text-sm font-semibold text-aco">Detalhes ▾</span>
+          </span>
+          <span className="hidden items-baseline justify-between gap-2 group-open:flex">
+            <span className="flex items-baseline gap-2">
+              <span className="font-semibold">{doca.nome}</span>
+              <span className="text-sm font-semibold text-aco">Ocupada</span>
+            </span>
+            <span className="text-sm font-semibold text-aco">Recolher ▴</span>
+          </span>
+        </summary>
+        <div className="flex flex-col gap-2 pt-2">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
+            <SeloPrioridade prioritaria={a.prioritaria} />
+          </span>
+          <span className="text-sm">
+            {nomeTransportadora(a) ?? "—"} · {a.operacao === "descarga" ? "descarga" : "carga"}
+          </span>
+          <span className={`text-sm ${passou ? "font-semibold text-red-800" : "text-apagado"}`}>
+            {sit.desde ? `Na doca ${haTempo(sit.desde)}` : "Na doca"} · previsto até {hora(a.fim)}
+          </span>
+          <BotaoStatus id={a.id} status="liberado" rotulo="Finalizar e liberar doca" origem={origem} classe="btn-marca w-full sm:w-fit" />
+          {chama && outras.length > 0 && (
+            <details>
+              <summary className="cursor-pointer py-1 text-sm text-apagado">▸ Trocar de doca</summary>
+              <div className="pt-2">
+                <ChamarDoca id={a.id} origem={origem} docasLivres={outras} modo="trocar" />
+              </div>
+            </details>
+          )}
         </div>
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
-          <SeloPrioridade prioritaria={a.prioritaria} />
-        </span>
-        <span className="text-sm">
-          {nomeTransportadora(a) ?? "—"} · {a.operacao === "descarga" ? "descarga" : "carga"}
-        </span>
-        <span className={`text-sm ${passou ? "font-semibold text-red-800" : "text-apagado"}`}>
-          {sit.desde ? `Na doca ${haTempo(sit.desde)}` : "Na doca"} · previsto até {hora(a.fim)}
-        </span>
-        <BotaoStatus id={a.id} status="liberado" rotulo="Finalizar e liberar doca" origem={origem} classe="btn-marca w-full" />
-        {chama && outras.length > 0 && (
-          <details>
-            <summary className="cursor-pointer py-1 text-sm text-apagado">Trocar de doca</summary>
-            <div className="pt-2">
-              <ChamarDoca id={a.id} origem={origem} docasLivres={outras} modo="trocar" />
-            </div>
-          </details>
-        )}
-      </article>
+      </details>
     );
   }
 
   if (sit.tipo === "bloqueada") {
     return (
       <article
-        className="flex min-w-0 flex-col gap-0.5 rounded-xl border border-linha px-3.5 py-3"
+        className="flex min-h-[104px] min-w-0 flex-col gap-0.5 rounded-xl border border-linha px-3.5 py-3"
         style={{ backgroundImage: "repeating-linear-gradient(45deg, #F8FAFC 0 8px, #E8EEF6 8px 16px)" }}
       >
         <div className="flex items-center justify-between gap-2">
@@ -198,7 +217,7 @@ function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; 
   }
 
   return (
-    <article className="flex min-w-0 flex-col gap-0.5 rounded-xl border border-linha bg-white px-3.5 py-3">
+    <article className="flex min-h-[104px] min-w-0 flex-col gap-0.5 rounded-xl border border-linha bg-white px-3.5 py-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">{doca.nome}</h3>
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-green-600" />
@@ -518,7 +537,7 @@ export default async function Agenda({ searchParams }: Props) {
           {patio.docas.length === 0 ? (
             <p className="text-sm text-apagado">Nenhuma doca ativa cadastrada.</p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] items-start gap-2.5">
               {patio.docas.map((d) => (
                 <CartaoDoca key={d.id} doca={d} patio={patio} origem={origem} chama={chama} />
               ))}
