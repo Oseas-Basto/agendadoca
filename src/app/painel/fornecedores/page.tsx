@@ -348,13 +348,13 @@ export default async function Fornecedores({ searchParams }: Props) {
             <form action={salvarFornecedor} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12">
               <input type="hidden" name="id" value={f.id} />
               <label className={`rotulo sm:col-span-2 ${ehAdmin ? "xl:col-span-6" : "xl:col-span-11"}`}>
-                <span>
-                  Nome{" "}
-                  <span className="font-mono text-xs font-normal text-apagado">
-                    · CNPJ {cnpjFormatado(f.cnpj)}
-                  </span>
-                </span>
-                <input name="nome" required maxLength={120} defaultValue={f.nome} className="campo" />
+                CNPJ
+                <input
+                  readOnly
+                  value={cnpjFormatado(f.cnpj)}
+                  aria-label={`CNPJ ${cnpjFormatado(f.cnpj)}`}
+                  className="campo cursor-default bg-[#F8FAFC] font-mono"
+                />
               </label>
               {ehAdmin && (
                 <label className="rotulo xl:col-span-5">
