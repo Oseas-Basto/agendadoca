@@ -242,7 +242,6 @@ export default async function Agenda({ searchParams }: Props) {
   const origem = `/painel/agenda?dia=${dia}`;
   // Mês mostrado no calendário (pode navegar sem trocar o dia aberto)
   const mes = params.mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.mes) ? params.mes : dia.slice(0, 7);
-  const diaSemana = new Date(`${dia}T12:00:00Z`).getUTCDay();
 
   const supabase = await createClient();
   // Tudo que não depende de outra consulta vai junto, em paralelo — inclusive
@@ -255,7 +254,6 @@ export default async function Agenda({ searchParams }: Props) {
     { data: lista, error },
     { data: doMes },
     { data: unidadeData },
-    { data: janelaData },
     { data: avulsasData },
   ] = await Promise.all([
     barrarPortaria(),
@@ -279,7 +277,6 @@ export default async function Agenda({ searchParams }: Props) {
       .order("criado_em")
       .limit(1)
       .maybeSingle(),
-    supabase.from("janelas_unidade").select("hora_inicio, hora_fim").eq("dia_semana", diaSemana).limit(1).maybeSingle(),
     // Quem entrou sem agendamento e ainda está dentro (só no dia de hoje)
     ehHoje
       ? supabase
@@ -351,14 +348,9 @@ export default async function Agenda({ searchParams }: Props) {
     carga: Math.min(unidade?.capacidade_carga ?? docasOp("carga"), docasOp("carga")),
   };
 
-  // Horas da linha do tempo: o horário do dia (configurado) mais qualquer hora com agendamento
-  const janela = janelaData as { hora_inicio: string; hora_fim: string } | null;
+  // Linha do tempo só com os horários que têm agendamento: horário vago não
+  // aparece (decisão do Oséas em 28/12/2026, sem linha resumindo os livres).
   const horas = new Set<number>();
-  if (janela) {
-    const ini = Number(janela.hora_inicio.slice(0, 2));
-    const fim = Number(janela.hora_fim.slice(0, 2)) + (janela.hora_fim.slice(3, 5) === "00" ? 0 : 1);
-    for (let h = ini; h < fim; h++) horas.add(h);
-  }
   for (const a of agendamentos) horas.add(Number(hora(a.inicio).slice(0, 2)));
   const linhas = [...horas].sort((x, y) => x - y);
 
@@ -630,11 +622,11 @@ export default async function Agenda({ searchParams }: Props) {
         <h2 id="linha-do-tempo" className="text-lg font-semibold">
           Agendamentos por horário
         </h2>
-        {linhas.length === 0 && (
+        {agendamentos.length === 0 && (
           <p className="text-sm text-apagado">
-            {bloqueioUnidade
-              ? "Sem horários neste dia por causa do bloqueio da unidade."
-              : "Sem horário de funcionamento configurado para este dia."}
+            {textoBloqueioUnidade
+              ? `Nenhum agendamento neste dia. ${textoBloqueioUnidade}`
+              : "Nenhum agendamento neste dia."}
           </p>
         )}
         {linhas.map((h) => {
@@ -652,14 +644,6 @@ export default async function Agenda({ searchParams }: Props) {
             const bloqueadasDaOp = patio.docas.filter((d) => docasBloqueadasHora.has(d.id) && docaAtende(d, op)).length;
             return Math.max(0, Math.min(capacidade[op], docasOp(op) - bloqueadasDaOp));
           };
-          const todasBloqueadas = patio.docas.length > 0 && docasBloqueadasHora.size >= patio.docas.length;
-          const textoHoraVazia = bloqueioUnidadeHora
-            ? `Bloqueado${bloqueioUnidadeHora.motivo ? ` — ${bloqueioUnidadeHora.motivo}` : " — unidade inteira"}`
-            : todasBloqueadas
-              ? "Bloqueado — todas as docas"
-              : docasBloqueadasHora.size > 0
-                ? `Livre · ${docasBloqueadasHora.size} ${docasBloqueadasHora.size === 1 ? "doca bloqueada" : "docas bloqueadas"} nesta hora`
-                : "Livre";
           return (
             <div key={h} className="grid grid-cols-1 gap-3 border-b border-[#ECEEEA] pb-3 sm:grid-cols-[110px_1fr]">
               <div className="flex flex-row items-baseline gap-3 sm:flex-col sm:gap-1">
@@ -686,25 +670,19 @@ export default async function Agenda({ searchParams }: Props) {
                   </span>
                 ) : null}
               </div>
-              {daHora.length === 0 ? (
-                <p className={`self-center text-sm ${bloqueioUnidadeHora || todasBloqueadas ? "font-semibold text-amber-800" : "text-apagado"}`}>
-                  {textoHoraVazia}
-                </p>
-              ) : (
-                <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
-                  {daHora.map((a) => (
-                    <Cartao
-                      key={a.id}
-                      a={a}
-                      origem={origem}
-                      agora={agora}
-                      decide={decide}
-                      patio={chama ? patio : null}
-                      limiteMin={limiteMin}
-                    />
-                  ))}
-                </div>
-              )}
+              <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
+                {daHora.map((a) => (
+                  <Cartao
+                    key={a.id}
+                    a={a}
+                    origem={origem}
+                    agora={agora}
+                    decide={decide}
+                    patio={chama ? patio : null}
+                    limiteMin={limiteMin}
+                  />
+                ))}
+              </div>
             </div>
           );
         })}
