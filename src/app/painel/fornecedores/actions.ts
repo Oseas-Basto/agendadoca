@@ -98,16 +98,63 @@ export async function criarFornecedor(fd: FormData) {
   const planejador = papel === "planejador" ? usuarioId : texto(fd, "planejador_id", 40) || null;
   if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
   if (!cnpjValido(cnpj)) voltar("erro", "CNPJ inválido. Confira os números.");
-  const { error } = await supabase
+
+  // Link automático no cadastro: havendo e-mail, o link permanente já
+  // nasce gerado (sem enviar e-mail — quem envia é a pessoa, copiando o
+  // link). O código vai para o e-mail de acesso; se ele estiver vazio,
+  // o e-mail do contato vira o e-mail de acesso. Sem nenhum dos dois,
+  // nenhum link é gerado.
+  const dados = dadosCadastro(fd);
+  const acessoDigitado = emailAcesso(fd);
+  let acesso = acessoDigitado ?? dados.contato_email;
+  let gerarLink = acesso !== null;
+  let avisoLink = "";
+  if (acesso) {
+    const { data: daEquipe } = await supabase.from("usuarios").select("id").eq("email", acesso).maybeSingle();
+    if (daEquipe) {
+      // E-mail da equipe não pode receber código de fornecedor: cadastra
+      // sem link. Se veio só do contato, nem vira e-mail de acesso; se
+      // foi digitado como acesso, fica gravado e a edição explica.
+      avisoLink = " O link não foi gerado porque esse e-mail é de alguém da equipe.";
+      gerarLink = false;
+      if (!acessoDigitado) acesso = null;
+    }
+  }
+
+  const { data: criado, error } = await supabase
     .from("fornecedores")
-    .insert({ empresa_id: empresaId, nome, cnpj, planejador_id: planejador, email_acesso: emailAcesso(fd), ...dadosCadastro(fd) });
-  if (error) erroBanco(error);
+    .insert({ empresa_id: empresaId, nome, cnpj, planejador_id: planejador, email_acesso: acesso, ...dados })
+    .select("id")
+    .single();
+  if (error || !criado) erroBanco(error ?? { message: "sem retorno" });
+
+  let linkGerado = false;
+  if (gerarLink && acesso) {
+    const resultado = await criarLinkPermanente({
+      empresaId,
+      fornecedorId: criado.id as string,
+      usuarioId,
+      papel,
+      email: acesso,
+    });
+    linkGerado = "caminho" in resultado;
+    if (!linkGerado) avisoLink = " Não consegui gerar o link agora — gere na edição do fornecedor.";
+  }
+
   revalidatePath("/painel", "layout");
+  if (linkGerado) {
+    // Abre direto na edição, onde o link já aparece visível para copiar.
+    redirect(
+      `/painel/fornecedores?ok=${encodeURIComponent(
+        `${nome} cadastrado e link permanente já gerado para ${acesso}. Copie o link abaixo e envie ao fornecedor — nenhum e-mail foi enviado automaticamente.`,
+      )}&editar=${criado.id}#fornecedor-${criado.id}`,
+    );
+  }
   voltar(
     "ok",
-    papel === "planejador"
-      ? `${nome} cadastrado e já é seu. Agora gere o link permanente de acesso dele.`
-      : `${nome} cadastrado. Agora gere o link permanente de acesso ou convide o usuário do fornecedor.`,
+    `${nome} cadastrado${papel === "planejador" ? " e já é seu" : ""}.${
+      avisoLink || " Sem e-mail de acesso/contato, nenhum link foi gerado."
+    }`,
   );
 }
 
@@ -167,6 +214,31 @@ export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): 
   const { data: daEquipe } = await supabase.from("usuarios").select("id").eq("email", email).maybeSingle();
   if (daEquipe) return { erro: "Esse e-mail de acesso é de alguém da equipe. Use outro e-mail para o fornecedor." };
 
+  const resultado = await criarLinkPermanente({ empresaId, fornecedorId, usuarioId, papel, email });
+  if ("caminho" in resultado) revalidatePath("/painel/fornecedores");
+  return resultado;
+}
+
+/**
+ * Cria o link permanente (revogando o ativo anterior, se houver) e
+ * registra o evento. Usado pelo botão "Gerar link" e pelo cadastro de
+ * fornecedor, que já gera o link quando há e-mail. Quem chama confere
+ * antes que a pessoa pode mexer nesse fornecedor e que o e-mail não é
+ * da equipe.
+ */
+async function criarLinkPermanente({
+  empresaId,
+  fornecedorId,
+  usuarioId,
+  papel,
+  email,
+}: {
+  empresaId: string;
+  fornecedorId: string;
+  usuarioId: string;
+  papel: "admin" | "planejador";
+  email: string;
+}): Promise<EstadoLink> {
   const admin = createAdminClient();
   if (!admin) return { erro: "Falta configurar SUPABASE_SERVICE_ROLE_KEY no servidor para gerar o link." };
 
@@ -199,7 +271,6 @@ export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): 
     evento: "link_gerado",
     detalhe: `gerado pelo ${papel === "admin" ? "admin" : "planejador responsável"} para ${email}`,
   });
-  revalidatePath("/painel/fornecedores");
   return { caminho: `/f/${token}` };
 }
 

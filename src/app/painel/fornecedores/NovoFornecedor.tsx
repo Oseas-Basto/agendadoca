@@ -98,8 +98,8 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
   const situacaoRuim = situacao !== null && !/ativa/i.test(situacao);
 
   return (
-    <form action={criarFornecedor} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-      <label className="rotulo">
+    <form action={criarFornecedor} className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      <label className="rotulo xl:col-span-2">
         CNPJ (preenche o resto sozinho)
         <input
           name="cnpj"
@@ -111,7 +111,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={(e) => void aoMudarCnpj(e.target.value)}
         />
       </label>
-      <label className="rotulo">
+      <label className={`rotulo ${children ? "xl:col-span-2" : "xl:col-span-4"}`}>
         Nome do fornecedor
         <input
           name="nome"
@@ -124,7 +124,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
         />
       </label>
       {children}
-      <label className="rotulo sm:col-span-2">
+      <label className="rotulo sm:col-span-2 xl:col-span-4">
         Razão social
         <input
           name="razao_social"
@@ -135,7 +135,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("razao_social")}
         />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-2">
         Telefone
         <input
           name="telefone"
@@ -149,14 +149,14 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
       </label>
 
       {estado === "buscando" && (
-        <p role="status" className="text-sm text-apagado sm:col-span-3">
+        <p role="status" className="text-sm text-apagado sm:col-span-2 xl:col-span-6">
           Buscando os dados desse CNPJ na Receita…
         </p>
       )}
       {estado === "ok" && (
         <p
           role="status"
-          className={`rounded-lg px-3 py-2 text-sm sm:col-span-3 ${
+          className={`rounded-lg px-3 py-2 text-sm sm:col-span-2 xl:col-span-6 ${
             situacaoRuim ? "bg-amber-100 font-semibold text-amber-950" : "bg-green-50 text-green-900"
           }`}
         >
@@ -166,12 +166,12 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
         </p>
       )}
       {estado === "falhou" && (
-        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:col-span-3">
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:col-span-2 xl:col-span-6">
           Não consegui buscar esse CNPJ agora. Pode preencher na mão que o cadastro funciona igual.
         </p>
       )}
 
-      <label className="rotulo sm:col-span-2">
+      <label className="rotulo sm:col-span-2 xl:col-span-3">
         Endereço (rua/avenida)
         <input
           name="logradouro"
@@ -182,11 +182,11 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("logradouro")}
         />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-1">
         Número
         <input name="numero" maxLength={20} className="campo" value={campos.numero} onChange={mudar("numero")} />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-2">
         Complemento
         <input
           name="complemento"
@@ -196,11 +196,11 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("complemento")}
         />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-2">
         Bairro
         <input name="bairro" maxLength={80} className="campo" value={campos.bairro} onChange={mudar("bairro")} />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-1">
         CEP
         <input
           name="cep"
@@ -212,11 +212,11 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("cep")}
         />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-2">
         Cidade
         <input name="cidade" maxLength={80} className="campo" value={campos.cidade} onChange={mudar("cidade")} />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-1">
         UF
         <input
           name="uf"
@@ -227,7 +227,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("uf")}
         />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-2">
         E-mail de acesso (recebe o código do link permanente)
         <input
           name="email_acesso"
@@ -239,7 +239,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("email_acesso")}
         />
       </label>
-      <label className="rotulo">
+      <label className="rotulo xl:col-span-2">
         Nome do contato
         <input
           name="contato_nome"
@@ -250,7 +250,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("contato_nome")}
         />
       </label>
-      <label className="rotulo sm:col-span-2">
+      <label className="rotulo sm:col-span-2 xl:col-span-2">
         E-mail do contato
         <input
           name="contato_email"
@@ -262,7 +262,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("contato_email")}
         />
       </label>
-      <div className="flex items-end sm:col-span-3">
+      <div className="flex items-end sm:col-span-2 xl:col-span-6">
         <BotaoEnviar classe="btn-escuro" pendente="Cadastrando…">
           + Cadastrar fornecedor
         </BotaoEnviar>

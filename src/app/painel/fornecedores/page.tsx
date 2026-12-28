@@ -194,21 +194,21 @@ export default async function Fornecedores({ searchParams }: Props) {
   };
 
   return (
-    <main className="flex max-w-4xl flex-col gap-6 p-4 sm:p-8">
+    <main className="flex w-full max-w-7xl flex-col gap-6 p-4 sm:p-8">
       <div className="flex flex-col gap-1">
         <span className="text-sm text-apagado">Quem pode agendar entregas e retiradas</span>
         <h1 className="text-3xl font-bold tracking-tight">Fornecedores</h1>
         <p className="text-sm text-apagado">
           {ehAdmin ? (
             <>
-              Caminho recomendado: cadastre o fornecedor com o e-mail de acesso e gere o <b>link permanente</b>. Ele
+              Caminho recomendado: cadastre o fornecedor com o e-mail de acesso ou do contato e o <b>link permanente</b> já nasce gerado, pronto para copiar. Ele
               abre o link e entra com o código enviado a esse e-mail, sem senha. O convite com senha fica como
               alternativa dentro de cada fornecedor.
             </>
           ) : (
             <>
               Pesquise qualquer fornecedor da empresa e veja de qual planejador ele é. Nos <b>seus</b> fornecedores,
-              você cadastra, edita e gera o <b>link permanente</b> de acesso (código por e-mail, sem senha); nos dos
+              você cadastra (o <b>link permanente</b> já nasce gerado se houver e-mail), edita e gera o link de acesso (código por e-mail, sem senha); nos dos
               outros, é só consulta.
             </>
           )}
@@ -236,7 +236,7 @@ export default async function Fornecedores({ searchParams }: Props) {
         <summary className="cursor-pointer text-base font-semibold">＋ Cadastrar novo fornecedor</summary>
         <NovoFornecedor>
           {ehAdmin && (
-            <label className="rotulo">
+            <label className="rotulo xl:col-span-2">
               Planejador responsável
               <SelectPlanejador planejadores={planejadores} />
             </label>
@@ -349,20 +349,20 @@ export default async function Fornecedores({ searchParams }: Props) {
 
             {aberto && (
               <>
-            <form action={salvarFornecedor} className="flex flex-wrap items-start gap-3">
+            <form action={salvarFornecedor} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12">
               <input type="hidden" name="id" value={f.id} />
-              <label className="rotulo min-w-48 flex-[3_1_220px]">
+              <label className="rotulo sm:col-span-2 xl:col-span-4">
                 Nome
                 <input name="nome" required maxLength={120} defaultValue={f.nome} className="campo" />
                 <span className="font-mono text-xs font-normal text-apagado">{cnpjFormatado(f.cnpj)}</span>
               </label>
               {ehAdmin && (
-                <label className="rotulo min-w-48 flex-[2_1_200px]">
+                <label className="rotulo xl:col-span-3">
                   Planejador responsável
                   <SelectPlanejador planejadores={planejadores} valor={f.planejador_id} />
                 </label>
               )}
-              <label className="rotulo min-w-48 flex-[2_1_220px]">
+              <label className={`rotulo ${ehAdmin ? "xl:col-span-4" : "xl:col-span-7"}`}>
                 E-mail de acesso (código do link)
                 <input
                   name="email_acesso"
@@ -373,56 +373,57 @@ export default async function Fornecedores({ searchParams }: Props) {
                   className="campo"
                 />
               </label>
-              <label className="mt-[26px] flex min-h-12 items-center gap-2 text-[15px]">
+              <label className="flex min-h-12 items-center gap-2 text-[15px] sm:mt-[26px] xl:col-span-1">
                 <input type="checkbox" name="ativo" defaultChecked={f.ativo} className="h-5 w-5 accent-marca" />
                 Ativo
               </label>
-              <BotaoEnviar classe="btn-claro mt-[26px] min-h-12">Salvar alterações</BotaoEnviar>
-            
-              <label className="rotulo min-w-48 flex-[3_1_220px]">
+              <label className="rotulo sm:col-span-2 xl:col-span-8">
                 Razão social
                 <input name="razao_social" maxLength={160} defaultValue={f.razao_social ?? ""} className="campo" />
               </label>
-              <label className="rotulo min-w-40 flex-[1_1_160px]">
+              <label className="rotulo xl:col-span-4">
                 Telefone
                 <input name="telefone" type="tel" maxLength={30} defaultValue={f.telefone ?? ""} className="campo" />
               </label>
-              <label className="rotulo min-w-48 flex-[3_1_240px]">
+              <label className="rotulo sm:col-span-2 xl:col-span-5">
                 Endereço (rua/avenida)
                 <input name="logradouro" maxLength={160} defaultValue={f.logradouro ?? ""} className="campo" />
               </label>
-              <label className="rotulo min-w-24 flex-[1_1_90px]">
+              <label className="rotulo xl:col-span-2">
                 Número
                 <input name="numero" maxLength={20} defaultValue={f.numero ?? ""} className="campo" />
               </label>
-              <label className="rotulo min-w-40 flex-[1_1_160px]">
+              <label className="rotulo xl:col-span-2">
                 Complemento
                 <input name="complemento" maxLength={80} defaultValue={f.complemento ?? ""} className="campo" />
               </label>
-              <label className="rotulo min-w-40 flex-[1_1_160px]">
+              <label className="rotulo xl:col-span-3">
                 Bairro
                 <input name="bairro" maxLength={80} defaultValue={f.bairro ?? ""} className="campo" />
               </label>
-              <label className="rotulo min-w-32 flex-[1_1_120px]">
+              <label className="rotulo xl:col-span-2">
                 CEP
                 <input name="cep" inputMode="numeric" maxLength={10} defaultValue={f.cep ?? ""} className="campo font-mono" />
               </label>
-              <label className="rotulo min-w-40 flex-[1_1_160px]">
+              <label className="rotulo xl:col-span-3">
                 Cidade
                 <input name="cidade" maxLength={80} defaultValue={f.cidade ?? ""} className="campo" />
               </label>
-              <label className="rotulo min-w-48 flex-[2_1_200px]">
-                Nome do contato
-                <input name="contato_nome" maxLength={120} defaultValue={f.contato_nome ?? ""} placeholder="Pessoa de referência" className="campo" />
-              </label>
-              <label className="rotulo min-w-48 flex-[2_1_220px]">
-                E-mail do contato
-                <input name="contato_email" type="email" maxLength={200} defaultValue={f.contato_email ?? ""} placeholder="contato@fornecedor.com.br" className="campo" />
-              </label>
-              <label className="rotulo min-w-20 flex-[0_1_80px]">
+              <label className="rotulo xl:col-span-1">
                 UF
                 <input name="uf" maxLength={2} defaultValue={f.uf ?? ""} className="campo uppercase" />
               </label>
+              <label className="rotulo xl:col-span-3">
+                Nome do contato
+                <input name="contato_nome" maxLength={120} defaultValue={f.contato_nome ?? ""} placeholder="Pessoa de referência" className="campo" />
+              </label>
+              <label className="rotulo xl:col-span-3">
+                E-mail do contato
+                <input name="contato_email" type="email" maxLength={200} defaultValue={f.contato_email ?? ""} placeholder="contato@fornecedor.com.br" className="campo" />
+              </label>
+              <div className="flex justify-end sm:col-span-2 xl:col-span-12">
+                <BotaoEnviar classe="btn-claro min-h-12">Salvar alterações</BotaoEnviar>
+              </div>
             </form>
 
             {ehAdmin &&
