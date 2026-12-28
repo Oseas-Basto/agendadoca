@@ -221,6 +221,8 @@ export default async function Agenda({ searchParams }: Props) {
   const papel = await barrarPortaria();
   const decide = podeDecidir(papel);
   const chama = podeChamarDoca(papel);
+  // Ocorrências aguardando o planejador: só admin e planejador veem esse alerta.
+  const veOcorrencias = papel === "admin" || papel === "planejador";
 
   const [{ data: lista, error }, { data: doMes }, { data: unidadeData }, { data: janelaData }, patio] = await Promise.all([
     supabase
@@ -250,8 +252,8 @@ export default async function Agenda({ searchParams }: Props) {
         .is("saida_em", null)
         .order("entrada_em")
     : { data: [] };
-  // Ocorrências esperando o planejador (só fazem sentido no dia de hoje)
-  const { count: ocorrenciasPendentes } = ehHoje
+  // Ocorrências esperando o planejador (só hoje, e só para admin/planejador)
+  const { count: ocorrenciasPendentes } = ehHoje && veOcorrencias
     ? await supabase.from("ocorrencias").select("id", { count: "exact", head: true }).eq("status", "pendente")
     : { count: 0 };
 
@@ -393,7 +395,7 @@ export default async function Agenda({ searchParams }: Props) {
           },
         ]
       : []),
-    ...(ocorrenciasPendentes
+    ...(ocorrenciasPendentes && veOcorrencias
       ? [{ titulo: `${ocorrenciasPendentes} ${ocorrenciasPendentes === 1 ? "ocorrência aguardando" : "ocorrências aguardando"} o planejador`, detalhe: "Falta, sobra, avaria e outras divergências", href: "/painel/ocorrencias", classe: "border-amber-600 bg-amber-50" }]
       : []),
     ...(aguardandoAprovacao.length && decide
