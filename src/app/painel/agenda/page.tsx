@@ -53,22 +53,36 @@ function Cartao({
   const passo = PROXIMO_PASSO[a.status];
   const encerrado = a.status === "concluido" || a.status === "no_show";
   const minutos = Math.round((new Date(a.fim).getTime() - new Date(a.inicio).getTime()) / 60000);
+  // Compacto, cerca de metade da altura: recolhido mostra só faixa de
+  // horário + código, selos e nome, com a setinha para expandir. Operação,
+  // placa, estadia e ações aparecem ao expandir.
   return (
-    <article
-      className={`cartao flex min-w-0 flex-col gap-2 p-4 ${atrasado ? "border-2 border-red-700" : ""} ${
+    <details
+      className={`group cartao min-w-0 p-4 ${atrasado ? "border-2 border-red-700" : ""} ${
         encerrado ? "opacity-70" : ""
       } ${a.status === "solicitado" ? "border-dashed border-amber-600" : ""}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-sm text-apagado">
-          {hora(a.inicio)}–{hora(a.fim)} · {a.codigo}
+      <summary className="flex cursor-pointer flex-col gap-2 list-none [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center justify-between gap-2">
+          <span className="font-mono text-sm text-apagado">
+            {hora(a.inicio)}–{hora(a.fim)} · {a.codigo}
+          </span>
+          <span className="flex flex-wrap justify-end gap-1">
+            <SeloPrioridade prioritaria={a.prioritaria} />
+            <StatusPill status={a.status} atrasado={atrasado} />
+          </span>
         </span>
-        <span className="flex flex-wrap justify-end gap-1">
-          <SeloPrioridade prioritaria={a.prioritaria} />
-          <StatusPill status={a.status} atrasado={atrasado} />
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="min-w-0 truncate font-semibold" title={nomeTransportadora(a) ?? "Transportadora a informar"}>
+            {nomeTransportadora(a) ?? "Transportadora a informar"}
+          </span>
+          <span aria-hidden="true" className="shrink-0 font-semibold text-aco">
+            <span className="group-open:hidden">▾</span>
+            <span className="hidden group-open:inline">▴</span>
+          </span>
         </span>
-      </div>
-      <div className="font-semibold">{nomeTransportadora(a) ?? "Transportadora a informar"}</div>
+      </summary>
+      <div className="mt-2 flex flex-col gap-2 border-t border-linha pt-2">
       <div className="text-sm text-[#3E4C55]">
         {a.operacao === "descarga" ? "Descarga" : "Carga"}
         {a.fornecedor ? ` · ${a.fornecedor}` : ""}
@@ -126,7 +140,8 @@ function Cartao({
           classe="btn mt-1 w-full border border-red-700 bg-white text-red-800 hover:bg-red-50"
         />
       )}
-    </article>
+      </div>
+    </details>
   );
 }
 
