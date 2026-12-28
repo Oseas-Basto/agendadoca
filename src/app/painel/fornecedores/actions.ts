@@ -150,8 +150,18 @@ export async function criarFornecedor(fd: FormData) {
 
 export async function salvarFornecedor(fd: FormData) {
   const { supabase, empresaId, usuarioId, papel } = await contexto();
-  const nome = texto(fd, "nome");
-  if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
+  // A edição não mostra mais o campo Nome (o nome fica no topo do
+  // cartão e o campo virou o CNPJ, somente leitura): o nome atual é
+  // preservado como está, vindo do cadastro/busca pelo CNPJ.
+  let buscaAtual = supabase
+    .from("fornecedores")
+    .select("nome")
+    .eq("id", texto(fd, "id", 40))
+    .eq("empresa_id", empresaId);
+  if (papel === "planejador") buscaAtual = buscaAtual.eq("planejador_id", usuarioId);
+  const { data: atual } = await buscaAtual.maybeSingle();
+  if (!atual) voltar("erro", "Fornecedor não encontrado.");
+  const nome = atual.nome as string;
   const dados = dadosCadastro(fd);
   // O código do link vai para o e-mail do contato: ao salvar com um
   // e-mail do contato, ele manda e a coluna email_acesso (fora da tela)
@@ -179,7 +189,6 @@ export async function salvarFornecedor(fd: FormData) {
   let consulta = supabase
     .from("fornecedores")
     .update({
-      nome,
       ...(papel === "admin" ? { planejador_id: texto(fd, "planejador_id", 40) || null } : {}),
       ativo: fd.get("ativo") === "on",
       ...(sincronizarAcesso ? { email_acesso: dados.contato_email } : {}),
