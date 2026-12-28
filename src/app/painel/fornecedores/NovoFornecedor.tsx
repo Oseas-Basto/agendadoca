@@ -8,7 +8,6 @@ import { consultarCnpj, criarFornecedor, type DadosCnpj } from "./actions";
 type Campos = {
   nome: string;
   razao_social: string;
-  email_acesso: string;
   contato_nome: string;
   contato_email: string;
   telefone: string;
@@ -24,7 +23,6 @@ type Campos = {
 const VAZIO: Campos = {
   nome: "",
   razao_social: "",
-  email_acesso: "",
   contato_nome: "",
   contato_email: "",
   telefone: "",
@@ -79,7 +77,6 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
     setCampos((c) => ({
       nome: c.nome || dados.nome,
       razao_social: c.razao_social || dados.razaoSocial,
-      email_acesso: c.email_acesso,
       contato_nome: c.contato_nome,
       contato_email: c.contato_email || dados.email,
       telefone: c.telefone || dados.telefone,
@@ -227,19 +224,7 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("uf")}
         />
       </label>
-      <label className="rotulo xl:col-span-2">
-        E-mail de acesso (recebe o código do link permanente)
-        <input
-          name="email_acesso"
-          type="email"
-          maxLength={200}
-          placeholder="contato@fornecedor.com.br"
-          className="campo"
-          value={campos.email_acesso}
-          onChange={mudar("email_acesso")}
-        />
-      </label>
-      <label className="rotulo xl:col-span-2">
+      <label className="rotulo xl:col-span-3">
         Nome do contato
         <input
           name="contato_nome"
@@ -250,8 +235,8 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
           onChange={mudar("contato_nome")}
         />
       </label>
-      <label className="rotulo sm:col-span-2 xl:col-span-2">
-        E-mail do contato
+      <label className="rotulo sm:col-span-2 xl:col-span-3">
+        E-mail do contato (recebe o código do link)
         <input
           name="contato_email"
           type="email"
@@ -263,7 +248,10 @@ export function NovoFornecedor({ children }: { children?: React.ReactNode }) {
         />
       </label>
       <div className="flex items-end sm:col-span-2 xl:col-span-6">
-        <BotaoEnviar classe="btn-escuro" pendente="Cadastrando…">
+        <BotaoEnviar
+          classe="btn border border-blue-200 bg-blue-100 text-blue-950 hover:bg-blue-200"
+          pendente="Cadastrando…"
+        >
           + Cadastrar fornecedor
         </BotaoEnviar>
       </div>

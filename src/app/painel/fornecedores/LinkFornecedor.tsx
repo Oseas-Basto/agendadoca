@@ -8,7 +8,10 @@ type Props = {
   fornecedorId: string;
   fornecedorNome: string;
   empresaNome: string;
-  emailAcesso: string | null;
+  /** E-mail do contato salvo: é para ele que o link é gerado. */
+  emailContato: string | null;
+  /** E-mail para onde o código do link ativo vai hoje (pode ser um antigo, ainda não sincronizado). */
+  emailCodigo: string | null;
   /** Quando o link ativo foi gerado (ISO), ou null se não há link ativo. */
   linkAtivoDesde: string | null;
   /**
@@ -27,13 +30,14 @@ type Props = {
  * Link permanente de acesso do fornecedor: fica sempre visível aqui para
  * copiar ou enviar no WhatsApp, gerar novo (revoga o anterior) e revogar.
  * O fornecedor abre o link e entra com o código enviado ao e-mail de
- * acesso — sem senha.
+ * contato — sem senha.
  */
 export function LinkFornecedor({
   fornecedorId,
   fornecedorNome,
   empresaNome,
-  emailAcesso,
+  emailContato,
+  emailCodigo,
   linkAtivoDesde,
   linkCaminho,
   ultimoAcesso,
@@ -72,10 +76,10 @@ export function LinkFornecedor({
       {linkAtivoDesde ? (
         <p className="text-sm">
           ✓ Link ativo desde {diaCurto(diaDoISO(linkAtivoDesde))}
-          {emailAcesso ? (
+          {emailCodigo ? (
             <>
               {" "}
-              · código enviado para <b className="[overflow-wrap:anywhere]">{emailAcesso}</b>
+              · código enviado para <b className="[overflow-wrap:anywhere]">{emailCodigo}</b>
             </>
           ) : null}
           {ultimoAcesso ? <> · último acesso {haQuanto(ultimoAcesso)}</> : <> · ainda não entrou pelo link</>}
@@ -83,9 +87,9 @@ export function LinkFornecedor({
       ) : (
         <p className="text-sm text-apagado">
           Nenhum link ativo.{" "}
-          {emailAcesso
-            ? "Gere o link e envie ao fornecedor: ele entra com o código enviado ao e-mail de acesso, sem senha."
-            : "Cadastre o e-mail de acesso acima e salve para poder gerar o link."}
+          {emailContato
+            ? "Gere o link e envie ao fornecedor: ele entra com o código enviado ao e-mail do contato, sem senha."
+            : "Falta o e-mail do contato: cadastre no campo acima e salve para poder gerar o link."}
         </p>
       )}
 
@@ -138,7 +142,7 @@ export function LinkFornecedor({
       <div className="flex flex-wrap gap-2">
         <form action={acaoGerar}>
           <input type="hidden" name="fornecedor_id" value={fornecedorId} />
-          <button type="submit" disabled={gerando || !configurado || !emailAcesso} className="btn-claro min-h-11 text-sm">
+          <button type="submit" disabled={gerando || !configurado || !emailContato} className="btn-claro min-h-11 text-sm">
             {gerando ? "Gerando…" : linkAtivoDesde ? "Gerar novo link (revoga o atual)" : "Gerar link permanente"}
           </button>
         </form>
@@ -163,6 +167,11 @@ export function LinkFornecedor({
           </details>
         )}
       </div>
+      {linkAtivoDesde && !emailContato && (
+        <p className="text-sm text-apagado">
+          Para gerar um novo link, cadastre o e-mail do contato acima e salve.
+        </p>
+      )}
     </div>
   );
 }

@@ -73,19 +73,11 @@ function dadosCadastro(fd: FormData) {
   };
 }
 
-/** E-mail do contato do fornecedor (pessoa de referência, não é o do link): vazio vira null. */
+/** E-mail do contato do fornecedor: é para ele que vai o código do link permanente. Vazio vira null. */
 function emailContato(fd: FormData): string | null {
   const email = texto(fd, "contato_email", 200).toLowerCase();
   if (!email) return null;
   if (!/^\S+@\S+\.\S+$/.test(email)) voltar("erro", "Informe um e-mail do contato válido, ou deixe o campo vazio.");
-  return email;
-}
-
-/** E-mail de acesso (para onde vai o código do link permanente): vazio vira null. */
-function emailAcesso(fd: FormData): string | null {
-  const email = texto(fd, "email_acesso", 200).toLowerCase();
-  if (!email) return null;
-  if (!/^\S+@\S+\.\S+$/.test(email)) voltar("erro", "Informe um e-mail de acesso válido, ou deixe o campo vazio.");
   return email;
 }
 
@@ -99,25 +91,23 @@ export async function criarFornecedor(fd: FormData) {
   if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
   if (!cnpjValido(cnpj)) voltar("erro", "CNPJ inválido. Confira os números.");
 
-  // Link automático no cadastro: havendo e-mail, o link permanente já
-  // nasce gerado (sem enviar e-mail — quem envia é a pessoa, copiando o
-  // link). O código vai para o e-mail de acesso; se ele estiver vazio,
-  // o e-mail do contato vira o e-mail de acesso. Sem nenhum dos dois,
-  // nenhum link é gerado.
+  // Link automático no cadastro: havendo e-mail do contato, o link
+  // permanente já nasce gerado para ele (sem enviar e-mail — quem envia
+  // é a pessoa, copiando o link). Sem e-mail do contato, nenhum link.
+  // A coluna email_acesso (que não aparece mais na tela) guarda o mesmo
+  // e-mail, pois é ela que o acesso pelo link consulta.
   const dados = dadosCadastro(fd);
-  const acessoDigitado = emailAcesso(fd);
-  let acesso = acessoDigitado ?? dados.contato_email;
+  let acesso = dados.contato_email;
   let gerarLink = acesso !== null;
   let avisoLink = "";
   if (acesso) {
     const { data: daEquipe } = await supabase.from("usuarios").select("id").eq("email", acesso).maybeSingle();
     if (daEquipe) {
       // E-mail da equipe não pode receber código de fornecedor: cadastra
-      // sem link. Se veio só do contato, nem vira e-mail de acesso; se
-      // foi digitado como acesso, fica gravado e a edição explica.
-      avisoLink = " O link não foi gerado porque esse e-mail é de alguém da equipe.";
+      // sem link e sem gravar esse e-mail como o do código.
+      avisoLink = " O link não foi gerado porque o e-mail do contato é de alguém da equipe.";
       gerarLink = false;
-      if (!acessoDigitado) acesso = null;
+      acesso = null;
     }
   }
 
@@ -153,7 +143,7 @@ export async function criarFornecedor(fd: FormData) {
   voltar(
     "ok",
     `${nome} cadastrado${papel === "planejador" ? " e já é seu" : ""}.${
-      avisoLink || " Sem e-mail de acesso/contato, nenhum link foi gerado."
+      avisoLink || " Sem e-mail do contato, nenhum link foi gerado."
     }`,
   );
 }
@@ -162,6 +152,27 @@ export async function salvarFornecedor(fd: FormData) {
   const { supabase, empresaId, usuarioId, papel } = await contexto();
   const nome = texto(fd, "nome");
   if (nome.length < 2) voltar("erro", "Informe o nome do fornecedor.");
+  const dados = dadosCadastro(fd);
+  // O código do link vai para o e-mail do contato: ao salvar com um
+  // e-mail do contato, ele manda e a coluna email_acesso (fora da tela)
+  // é sincronizada — inclusive em fornecedor antigo com outro e-mail
+  // gravado nela. Contato vazio ou de alguém da equipe não mexe no
+  // e-mail do código já vinculado, para não quebrar um link ativo.
+  let sincronizarAcesso = false;
+  let avisoAcesso = "";
+  if (dados.contato_email) {
+    const { data: daEquipe } = await supabase
+      .from("usuarios")
+      .select("id")
+      .eq("email", dados.contato_email)
+      .maybeSingle();
+    if (daEquipe) {
+      avisoAcesso =
+        " Atenção: o e-mail do contato é de alguém da equipe, então o código do link continua indo para o e-mail já vinculado.";
+    } else {
+      sincronizarAcesso = true;
+    }
+  }
   // Planejador só salva fornecedor dele e não troca o responsável
   // (planejador_id nem entra no update); admin salva qualquer um da
   // empresa e pode trocar o responsável no seletor.
@@ -171,8 +182,8 @@ export async function salvarFornecedor(fd: FormData) {
       nome,
       ...(papel === "admin" ? { planejador_id: texto(fd, "planejador_id", 40) || null } : {}),
       ativo: fd.get("ativo") === "on",
-      email_acesso: emailAcesso(fd),
-      ...dadosCadastro(fd),
+      ...(sincronizarAcesso ? { email_acesso: dados.contato_email } : {}),
+      ...dados,
     })
     .eq("id", texto(fd, "id", 40))
     .eq("empresa_id", empresaId);
@@ -181,7 +192,7 @@ export async function salvarFornecedor(fd: FormData) {
   if (error) erroBanco(error);
   if (!salvos?.length) voltar("erro", "Fornecedor não encontrado.");
   revalidatePath("/painel", "layout");
-  voltar("ok", `${nome} salvo.`);
+  voltar("ok", `${nome} salvo.${avisoAcesso}`);
 }
 
 export type EstadoLink = { erro?: string; caminho?: string };
@@ -192,7 +203,7 @@ export type EstadoLink = { erro?: string; caminho?: string };
  * ativo por fornecedor: gerar um novo revoga o anterior na hora. O token
  * puro fica guardado (migration 0032) para o link ficar sempre visível
  * e copiável na tela de Fornecedores — o link sozinho não entra, o
- * fornecedor ainda precisa do código enviado ao e-mail de acesso.
+ * fornecedor ainda precisa do código enviado ao e-mail do contato.
  */
 export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): Promise<EstadoLink> {
   const { supabase, empresaId, usuarioId, papel } = await contexto();
@@ -200,19 +211,32 @@ export async function gerarLinkFornecedor(_anterior: EstadoLink, fd: FormData): 
 
   let consulta = supabase
     .from("fornecedores")
-    .select("id, nome, email_acesso")
+    .select("id, nome, contato_email")
     .eq("id", fornecedorId)
     .eq("empresa_id", empresaId);
   if (papel === "planejador") consulta = consulta.eq("planejador_id", usuarioId);
   const { data: fornecedor } = await consulta.maybeSingle();
   if (!fornecedor) return { erro: "Fornecedor não encontrado." };
 
-  const email = (fornecedor.email_acesso as string | null)?.trim().toLowerCase();
+  const email = (fornecedor.contato_email as string | null)?.trim().toLowerCase();
   if (!email) {
-    return { erro: "Cadastre o e-mail de acesso do fornecedor (campo acima) e salve antes de gerar o link." };
+    return { erro: "Falta o e-mail do contato: cadastre no campo acima e salve antes de gerar o link." };
   }
   const { data: daEquipe } = await supabase.from("usuarios").select("id").eq("email", email).maybeSingle();
-  if (daEquipe) return { erro: "Esse e-mail de acesso é de alguém da equipe. Use outro e-mail para o fornecedor." };
+  if (daEquipe) return { erro: "Esse e-mail do contato é de alguém da equipe. Use outro e-mail para o fornecedor." };
+
+  // Garante que o código do link novo vá para o e-mail do contato,
+  // mesmo em fornecedor antigo com outro e-mail gravado por baixo.
+  let sincronizar = supabase
+    .from("fornecedores")
+    .update({ email_acesso: email })
+    .eq("id", fornecedorId)
+    .eq("empresa_id", empresaId);
+  if (papel === "planejador") sincronizar = sincronizar.eq("planejador_id", usuarioId);
+  const { data: sincronizados, error: erroSincronizar } = await sincronizar.select("id");
+  if (erroSincronizar || !sincronizados?.length) {
+    return { erro: "Não foi possível gerar o link agora. Tente de novo." };
+  }
 
   const resultado = await criarLinkPermanente({ empresaId, fornecedorId, usuarioId, papel, email });
   if ("caminho" in resultado) revalidatePath("/painel/fornecedores");

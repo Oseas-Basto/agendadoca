@@ -201,14 +201,14 @@ export default async function Fornecedores({ searchParams }: Props) {
         <p className="text-sm text-apagado">
           {ehAdmin ? (
             <>
-              Caminho recomendado: cadastre o fornecedor com o e-mail de acesso ou do contato e o <b>link permanente</b> já nasce gerado, pronto para copiar. Ele
+              Caminho recomendado: cadastre o fornecedor com o e-mail do contato e o <b>link permanente</b> já nasce gerado, pronto para copiar. Ele
               abre o link e entra com o código enviado a esse e-mail, sem senha. O convite com senha fica como
               alternativa dentro de cada fornecedor.
             </>
           ) : (
             <>
               Pesquise qualquer fornecedor da empresa e veja de qual planejador ele é. Nos <b>seus</b> fornecedores,
-              você cadastra (o <b>link permanente</b> já nasce gerado se houver e-mail), edita e gera o link de acesso (código por e-mail, sem senha); nos dos
+              você cadastra (o <b>link permanente</b> já nasce gerado se houver e-mail do contato), edita e gera o link de acesso (código por e-mail, sem senha); nos dos
               outros, é só consulta.
             </>
           )}
@@ -263,7 +263,7 @@ export default async function Fornecedores({ searchParams }: Props) {
             const planejadorNome = f.planejador_id ? nomePlanejador.get(f.planejador_id) : null;
             return {
               id: f.id,
-              texto: normalizar([f.nome, f.email_acesso ?? "", planejadorNome ?? ""].join(" ")),
+              texto: normalizar([f.nome, f.contato_nome ?? "", f.contato_email ?? "", planejadorNome ?? ""].join(" ")),
               cnpj: f.cnpj,
               aberto,
               conteudo: (
@@ -280,19 +280,13 @@ export default async function Fornecedores({ searchParams }: Props) {
                   {planejadorNome
                     ? ` · Planejador: ${planejadorNome}${!ehAdmin && f.planejador_id === user?.id ? " (você)" : ""}`
                     : " · Sem planejador responsável"}
-                  {f.email_acesso ? (
-                    <>
-                      {" · "}
-                      <span className="[overflow-wrap:anywhere]">{f.email_acesso}</span>
-                    </>
-                  ) : (
-                    " · Sem e-mail de acesso"
-                  )}
-                  {(f.contato_nome || f.contato_email) && (
+                  {(f.contato_nome || f.contato_email) ? (
                     <>
                       {" · Contato: "}
                       {[f.contato_nome, f.contato_email].filter(Boolean).join(" · ")}
                     </>
+                  ) : (
+                    " · Sem e-mail do contato"
                   )}
                   {(f.cidade || f.telefone) && (
                     <>
@@ -315,7 +309,7 @@ export default async function Fornecedores({ searchParams }: Props) {
                     <Selo>Sem link</Selo>
                   )}
                   {!f.planejador_id && <Selo classe="bg-amber-100 text-amber-950">Sem planejador</Selo>}
-                  {!f.email_acesso && <Selo classe="bg-amber-100 text-amber-950">Sem e-mail de acesso</Selo>}
+                  {!f.contato_email && <Selo classe="bg-amber-100 text-amber-950">Sem e-mail do contato</Selo>}
                   {f.bloqueado ? (
                     <Selo classe="bg-red-100 text-red-900">Bloqueado por faltas</Selo>
                   ) : f.faltas > 0 ? (
@@ -351,28 +345,17 @@ export default async function Fornecedores({ searchParams }: Props) {
               <>
             <form action={salvarFornecedor} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-12">
               <input type="hidden" name="id" value={f.id} />
-              <label className="rotulo sm:col-span-2 xl:col-span-4">
+              <label className={`rotulo sm:col-span-2 ${ehAdmin ? "xl:col-span-6" : "xl:col-span-11"}`}>
                 Nome
                 <input name="nome" required maxLength={120} defaultValue={f.nome} className="campo" />
                 <span className="font-mono text-xs font-normal text-apagado">{cnpjFormatado(f.cnpj)}</span>
               </label>
               {ehAdmin && (
-                <label className="rotulo xl:col-span-3">
+                <label className="rotulo xl:col-span-5">
                   Planejador responsável
                   <SelectPlanejador planejadores={planejadores} valor={f.planejador_id} />
                 </label>
               )}
-              <label className={`rotulo ${ehAdmin ? "xl:col-span-4" : "xl:col-span-7"}`}>
-                E-mail de acesso (código do link)
-                <input
-                  name="email_acesso"
-                  type="email"
-                  maxLength={200}
-                  defaultValue={f.email_acesso ?? ""}
-                  placeholder="contato@fornecedor.com.br"
-                  className="campo"
-                />
-              </label>
               <label className="flex min-h-12 items-center gap-2 text-[15px] sm:mt-[26px] xl:col-span-1">
                 <input type="checkbox" name="ativo" defaultChecked={f.ativo} className="h-5 w-5 accent-marca" />
                 Ativo
@@ -418,11 +401,13 @@ export default async function Fornecedores({ searchParams }: Props) {
                 <input name="contato_nome" maxLength={120} defaultValue={f.contato_nome ?? ""} placeholder="Pessoa de referência" className="campo" />
               </label>
               <label className="rotulo xl:col-span-3">
-                E-mail do contato
+                E-mail do contato (recebe o código do link)
                 <input name="contato_email" type="email" maxLength={200} defaultValue={f.contato_email ?? ""} placeholder="contato@fornecedor.com.br" className="campo" />
               </label>
               <div className="flex justify-end sm:col-span-2 xl:col-span-12">
-                <BotaoEnviar classe="btn-claro min-h-12">Salvar alterações</BotaoEnviar>
+                <BotaoEnviar classe="btn min-h-12 border border-blue-200 bg-blue-100 text-blue-950 hover:bg-blue-200">
+                  Salvar alterações
+                </BotaoEnviar>
               </div>
             </form>
 
@@ -484,7 +469,8 @@ export default async function Fornecedores({ searchParams }: Props) {
                 fornecedorId={f.id}
                 fornecedorNome={f.nome}
                 empresaNome={nomeEmpresa}
-                emailAcesso={f.email_acesso}
+                emailContato={f.contato_email}
+                emailCodigo={f.email_acesso ?? f.contato_email}
                 linkAtivoDesde={linkAtivoDesde.get(f.id) ?? null}
                 linkCaminho={linkCaminho.get(f.id) ?? null}
                 ultimoAcesso={ultimoAcesso.get(f.id) ?? null}
