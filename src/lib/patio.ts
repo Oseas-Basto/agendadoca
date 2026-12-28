@@ -34,10 +34,16 @@ function quando(a: ComEventos, tipo: string): string | null {
  * Situação atual do pátio: quem está em cada doca, quem espera no pátio e quais docas estão livres.
  * Não filtra por data: um caminhão que chegou ontem e ainda está na doca continua aparecendo.
  */
-export async function lerPatio(supabase: Awaited<ReturnType<typeof createClient>>): Promise<Patio> {
+export async function lerPatio(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  unidadeConhecida?: { id: string; conferencia_documental: boolean | null } | null,
+): Promise<Patio> {
   const agora = new Date().toISOString();
-  // Hoje o painel trabalha com a primeira unidade da empresa (a mesma das Configurações)
-  const { data: unidade } = await supabase.from("unidades").select("id, conferencia_documental").order("criado_em").limit(1).maybeSingle();
+  // Hoje o painel trabalha com a primeira unidade da empresa (a mesma das Configurações).
+  // Quem já buscou a unidade passa aqui e economiza uma ida ao banco em série.
+  const unidade =
+    unidadeConhecida ??
+    (await supabase.from("unidades").select("id, conferencia_documental").order("criado_em").limit(1).maybeSingle()).data;
   const unidadeId = (unidade?.id as string | undefined) ?? "00000000-0000-0000-0000-000000000000";
   const [{ data: docasData }, { data: ativosData }, { data: bloqData }] = await Promise.all([
     supabase.from("docas").select("id, nome, operacao, ativa").eq("unidade_id", unidadeId).eq("ativa", true).order("nome"),

@@ -24,7 +24,12 @@ function nomeDoMes(mes: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** Calendário do mês: cada dia leva à agenda daquele dia; dias com agendamento ficam destacados. */
+/**
+ * Calendário do mês: cada dia leva à agenda daquele dia; dias com agendamento ficam destacados.
+ * prefetch desligado de propósito: são 33 links para uma página dinâmica pesada;
+ * pré-carregar todos disparava dezenas de renderizações (e consultas ao banco)
+ * competindo com o clique, deixando a troca de dia/mês lenta.
+ */
 export function CalendarioMes({ mes, diaSelecionado, hoje, contagem }: Props) {
   const [ano, m] = mes.split("-").map(Number);
   const primeiroDiaSemana = new Date(Date.UTC(ano, m - 1, 1)).getUTCDay();
@@ -44,6 +49,7 @@ export function CalendarioMes({ mes, diaSelecionado, hoje, contagem }: Props) {
     <section aria-label="Calendário" className="cartao flex w-full max-w-sm flex-[1_1_300px] flex-col gap-3 p-4">
       <div className="flex items-center justify-between gap-2">
         <Link
+          prefetch={false}
           href={`/painel/agenda?dia=${diaSelecionado}&mes=${somarMeses(mes, -1)}`}
           aria-label="Mês anterior"
           className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-chao"
@@ -57,6 +63,7 @@ export function CalendarioMes({ mes, diaSelecionado, hoje, contagem }: Props) {
           </span>
         </div>
         <Link
+          prefetch={false}
           href={`/painel/agenda?dia=${diaSelecionado}&mes=${somarMeses(mes, 1)}`}
           aria-label="Próximo mês"
           className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-chao"
@@ -94,6 +101,7 @@ export function CalendarioMes({ mes, diaSelecionado, hoje, contagem }: Props) {
           return (
             <Link
               key={dia}
+              prefetch={false}
               href={`/painel/agenda?dia=${dia}`}
               aria-label={descricao}
               aria-current={selecionado ? "date" : undefined}
