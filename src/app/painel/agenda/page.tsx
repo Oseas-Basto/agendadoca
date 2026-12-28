@@ -12,7 +12,7 @@ import { diaCurto, diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } 
 import { barrarPortaria, podeChamarDoca, podeDecidir } from "@/lib/papel";
 import { aguardaDocs, haTempo, lerPatio, type Patio } from "@/lib/patio";
 import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
-import { duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento, type Doca } from "@/lib/tipos";
+import { duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento } from "@/lib/tipos";
 import { CalendarioMes, somarMeses, type ContagemDia } from "./CalendarioMes";
 
 type Props = { searchParams: Promise<{ dia?: string; mes?: string; erro?: string }> };
@@ -51,6 +51,12 @@ function Cartao({
         : "bg-green-100 text-green-900"
     : "";
   const passo = PROXIMO_PASSO[a.status];
+  // Trocar de doca vivia só no cartão da grade "Docas agora" (removida a
+  // pedido do Oséas em 28/12/2026); agora fica aqui, no expandido.
+  const outrasDocas =
+    patio && a.status === "em_doca"
+      ? patio.livresPara(a.operacao).filter((d) => d.id !== a.doca_id)
+      : [];
   const encerrado = a.status === "concluido" || a.status === "no_show";
   const minutos = Math.round((new Date(a.fim).getTime() - new Date(a.inicio).getTime()) / 60000);
   // Compacto, cerca de metade da altura: recolhido mostra só faixa de
@@ -126,6 +132,14 @@ function Cartao({
           <BotaoStatus id={a.id} status={passo.status} rotulo={passo.rotulo} origem={origem} />
         </div>
       )}
+      {outrasDocas.length > 0 && (
+        <details>
+          <summary className="cursor-pointer py-1 text-sm text-apagado">▸ Trocar de doca</summary>
+          <div className="pt-2">
+            <ChamarDoca id={a.id} origem={origem} docasLivres={outrasDocas} modo="trocar" />
+          </div>
+        </details>
+      )}
       {patio && a.operacao === "descarga" && (a.status === "em_doca" || a.status === "liberado" || a.status === "concluido") && (
         <Link href={`/painel/ocorrencias/nova?agendamento=${a.id}`} className="mt-1 text-sm font-semibold text-red-800 underline underline-offset-2">
           Registrar ocorrência (falta, sobra, avaria…)
@@ -142,97 +156,6 @@ function Cartao({
       )}
       </div>
     </details>
-  );
-}
-
-/** Uma doca agora: livre, ocupada (por quem e há quanto tempo) ou bloqueada. */
-function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; origem: string; chama: boolean }) {
-  const sit = patio.situacao.get(doca.id) ?? { tipo: "livre" as const };
-  const operacao = { recebimento: "Recebimento", expedicao: "Expedição", ambas: "Ambas" }[doca.operacao];
-
-  if (sit.tipo === "ocupada") {
-    const a = sit.agendamento;
-    const passou = new Date(a.fim).getTime() < Date.now();
-    const outras = patio.livresPara(a.operacao).filter((d) => d.id !== doca.id);
-    const nome = nomeTransportadora(a) ?? a.fornecedor ?? "—";
-    // Compacta, no mesmo tamanho das livres: "Doca · Ocupada" e quem está
-    // nela, com a seta para expandir. Placa, tempo e ações aparecem ao
-    // expandir — assim uma doca ocupada não estica a fileira inteira.
-    return (
-      <details className="group cartao min-h-[104px] min-w-0 border-l-4 border-l-marca px-3.5 py-3 sm:open:col-span-2">
-        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-          <span className="flex flex-col gap-0.5 group-open:hidden">
-            <span className="flex items-baseline gap-2">
-              <span className="font-semibold">{doca.nome}</span>
-              <span className="text-sm font-semibold text-aco">· Ocupada</span>
-            </span>
-            <span className="flex items-baseline gap-1.5 text-sm">
-              <span className="min-w-0 truncate" title={nome}>
-                {nome}
-              </span>
-              <span aria-hidden="true" className="shrink-0 font-semibold text-aco">
-                ▾
-              </span>
-            </span>
-          </span>
-          <span className="hidden items-baseline justify-between gap-2 group-open:flex">
-            <span className="flex items-baseline gap-2">
-              <span className="font-semibold">{doca.nome}</span>
-              <span className="text-sm font-semibold text-aco">Ocupada</span>
-            </span>
-            <span className="text-sm font-semibold text-aco">Recolher ▴</span>
-          </span>
-        </summary>
-        <div className="flex flex-col gap-2 pt-2">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
-            <SeloPrioridade prioritaria={a.prioritaria} />
-          </span>
-          <span className="text-sm">
-            {nomeTransportadora(a) ?? "—"} · {a.operacao === "descarga" ? "descarga" : "carga"}
-          </span>
-          <span className={`text-sm ${passou ? "font-semibold text-red-800" : "text-apagado"}`}>
-            {sit.desde ? `Na doca ${haTempo(sit.desde)}` : "Na doca"} · previsto até {hora(a.fim)}
-          </span>
-          <BotaoStatus id={a.id} status="liberado" rotulo="Finalizar e liberar doca" origem={origem} classe="btn-marca w-full sm:w-fit" />
-          {chama && outras.length > 0 && (
-            <details>
-              <summary className="cursor-pointer py-1 text-sm text-apagado">▸ Trocar de doca</summary>
-              <div className="pt-2">
-                <ChamarDoca id={a.id} origem={origem} docasLivres={outras} modo="trocar" />
-              </div>
-            </details>
-          )}
-        </div>
-      </details>
-    );
-  }
-
-  if (sit.tipo === "bloqueada") {
-    return (
-      <article
-        className="flex min-h-[104px] min-w-0 flex-col gap-0.5 rounded-xl border border-linha px-3.5 py-3"
-        style={{ backgroundImage: "repeating-linear-gradient(45deg, #F8FAFC 0 8px, #E8EEF6 8px 16px)" }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-semibold text-apagado">{doca.nome}</h3>
-          <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-slate-400" />
-        </div>
-        <span className="truncate text-sm text-apagado" title={sit.motivo ?? undefined}>
-          Bloqueada{sit.motivo ? ` · ${sit.motivo}` : ""}
-        </span>
-      </article>
-    );
-  }
-
-  return (
-    <article className="flex min-h-[104px] min-w-0 flex-col gap-0.5 rounded-xl border border-linha bg-white px-3.5 py-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">{doca.nome}</h3>
-        <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-green-600" />
-      </div>
-      <span className="truncate text-sm text-apagado">{operacao} · Livre</span>
-    </article>
   );
 }
 
@@ -415,7 +338,7 @@ export default async function Agenda({ searchParams }: Props) {
       ? [{ titulo: `${atrasados.length} ${atrasados.length === 1 ? "horário atrasado" : "horários atrasados"} (não chegou)`, detalhe: detalhe(atrasados), href: "#linha-do-tempo", ponto: "bg-red-600" }]
       : []),
     ...(estadiaCritica.length
-      ? [{ titulo: `${estadiaCritica.length} perto do limite de estadia (${duracaoTexto(limiteMin)})`, detalhe: detalhe(estadiaCritica), href: "#docas-agora", ponto: "bg-red-600" }]
+      ? [{ titulo: `${estadiaCritica.length} perto do limite de estadia (${duracaoTexto(limiteMin)})`, detalhe: detalhe(estadiaCritica), href: "#linha-do-tempo", ponto: "bg-red-600" }]
       : []),
     ...(docsProblema.length
       ? [
@@ -445,7 +368,7 @@ export default async function Agenda({ searchParams }: Props) {
               const nome = patio.docas.find((d) => d.id === b?.doca_id)?.nome;
               return [nome, b?.motivo].filter(Boolean).join(" · ");
             })(),
-            href: ehHoje ? "#docas-agora" : "#linha-do-tempo",
+            href: "#linha-do-tempo",
             ponto: "bg-slate-400",
           },
         ]
@@ -523,23 +446,6 @@ export default async function Agenda({ searchParams }: Props) {
           </div>
         )}
       </div>
-
-      {ehHoje && (
-        <section aria-labelledby="docas-agora" className="flex flex-col gap-3">
-          <h2 id="docas-agora" className="text-lg font-semibold">
-            Docas agora
-          </h2>
-          {patio.docas.length === 0 ? (
-            <p className="text-sm text-apagado">Nenhuma doca ativa cadastrada.</p>
-          ) : (
-            <div className="grid grid-cols-2 items-start gap-2.5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
-              {patio.docas.map((d) => (
-                <CartaoDoca key={d.id} doca={d} patio={patio} origem={origem} chama={chama} />
-              ))}
-            </div>
-          )}
-        </section>
-      )}
 
       {ehHoje && patio.fila.length > 0 && (
         <section aria-labelledby="fila" className="flex flex-col gap-3">
