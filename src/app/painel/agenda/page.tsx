@@ -228,7 +228,7 @@ function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; 
         <h3 className="font-semibold">{doca.nome}</h3>
         <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-green-600" />
       </div>
-      <span className="text-sm text-apagado">{operacao} · Livre</span>
+      <span className="truncate text-sm text-apagado">{operacao} · Livre</span>
     </article>
   );
 }
@@ -543,7 +543,7 @@ export default async function Agenda({ searchParams }: Props) {
           {patio.docas.length === 0 ? (
             <p className="text-sm text-apagado">Nenhuma doca ativa cadastrada.</p>
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] items-start gap-2.5">
+            <div className="grid grid-cols-2 items-start gap-2.5 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6">
               {patio.docas.map((d) => (
                 <CartaoDoca key={d.id} doca={d} patio={patio} origem={origem} chama={chama} />
               ))}
