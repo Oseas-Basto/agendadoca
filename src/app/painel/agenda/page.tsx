@@ -12,7 +12,7 @@ import { diaCurto, diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } 
 import { barrarPortaria, podeChamarDoca, podeDecidir } from "@/lib/papel";
 import { aguardaDocs, haTempo, lerPatio, type Patio } from "@/lib/patio";
 import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
-import { docaAtende, duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento, type Doca, type Operacao } from "@/lib/tipos";
+import { duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento, type Doca } from "@/lib/tipos";
 import { CalendarioMes, somarMeses, type ContagemDia } from "./CalendarioMes";
 
 type Props = { searchParams: Promise<{ dia?: string; mes?: string; erro?: string }> };
@@ -22,18 +22,6 @@ export const metadata = { title: "Agenda do dia · AgendaDoca" };
 const ATIVOS = ["solicitado", "confirmado", "chegou", "em_doca"];
 
 type BloqueioDia = { doca_id: string | null; inicio: string; fim: string; motivo: string | null };
-
-/** Maior número de caminhões da operação ao mesmo tempo dentro de [ini, fim). */
-function pico(lista: Agendamento[], operacao: Operacao, ini: number, fim: number): number {
-  const daOp = lista.filter((a) => a.operacao === operacao && ATIVOS.includes(a.status));
-  const pontos = [ini, ...daOp.map((a) => new Date(a.inicio).getTime()).filter((t) => t > ini && t < fim)];
-  let max = 0;
-  for (const t of pontos) {
-    const n = daOp.filter((a) => new Date(a.inicio).getTime() <= t && new Date(a.fim).getTime() > t).length;
-    max = Math.max(max, n);
-  }
-  return max;
-}
 
 function Cartao({
   a,
@@ -273,7 +261,7 @@ export default async function Agenda({ searchParams }: Props) {
       .limit(5000),
     supabase
       .from("unidades")
-      .select("id, capacidade_descarga, capacidade_carga, limite_espera_min, conferencia_documental")
+      .select("id, limite_espera_min, conferencia_documental")
       .order("criado_em")
       .limit(1)
       .maybeSingle(),
@@ -338,15 +326,9 @@ export default async function Agenda({ searchParams }: Props) {
   const atrasado = (a: Agendamento) => a.status === "confirmado" && new Date(a.inicio).getTime() < agora;
   const contar = (f: (a: Agendamento) => boolean) => agendamentos.filter(f).length;
 
-  // Capacidade por operação: configurada pelo admin, nunca acima do nº de docas ativas que atendem
-  const unidade = unidadeData as { capacidade_descarga: number | null; capacidade_carga: number | null; limite_espera_min: number | null } | null;
+  const unidade = unidadeData as { limite_espera_min: number | null } | null;
   // Limite de espera no pátio (Lei 11.442/2007, art. 11 §5º: 5 h); padrão 300 min.
   const limiteMin = unidade?.limite_espera_min ?? 300;
-  const docasOp = (op: Operacao) => patio.docas.filter((d) => docaAtende(d, op)).length;
-  const capacidade = {
-    descarga: Math.min(unidade?.capacidade_descarga ?? docasOp("descarga"), docasOp("descarga")),
-    carga: Math.min(unidade?.capacidade_carga ?? docasOp("carga"), docasOp("carga")),
-  };
 
   // Linha do tempo só com os horários que têm agendamento: horário vago não
   // aparece (decisão do Oséas em 28/12/2026, sem linha resumindo os livres).
@@ -630,46 +612,10 @@ export default async function Agenda({ searchParams }: Props) {
           </p>
         )}
         {linhas.map((h) => {
-          const ini = new Date(`${dia}T${String(h).padStart(2, "0")}:00:00-03:00`).getTime();
-          const fim = ini + 3600_000;
           const daHora = agendamentos.filter((a) => Number(hora(a.inicio).slice(0, 2)) === h);
-          const ocup = { descarga: pico(agendamentos, "descarga", ini, fim), carga: pico(agendamentos, "carga", ini, fim) };
-          const bloqueiosHora = bloqueiosDia.filter(
-            (b) => new Date(b.inicio).getTime() < fim && new Date(b.fim).getTime() > ini,
-          );
-          const bloqueioUnidadeHora = bloqueiosHora.find((b) => b.doca_id === null) ?? null;
-          const docasBloqueadasHora = new Set(bloqueiosHora.map((b) => b.doca_id).filter((id): id is string => !!id));
-          const capacidadeHora = (op: Operacao) => {
-            if (bloqueioUnidadeHora) return 0;
-            const bloqueadasDaOp = patio.docas.filter((d) => docasBloqueadasHora.has(d.id) && docaAtende(d, op)).length;
-            return Math.max(0, Math.min(capacidade[op], docasOp(op) - bloqueadasDaOp));
-          };
           return (
             <div key={h} className="grid grid-cols-1 gap-3 border-b border-[#ECEEEA] pb-3 sm:grid-cols-[110px_1fr]">
-              <div className="flex flex-row items-baseline gap-3 sm:flex-col sm:gap-1">
-                <span className="font-mono text-lg font-semibold">{String(h).padStart(2, "0")}:00</span>
-                {(["descarga", "carga"] as const)
-                  .filter((op) => capacidadeHora(op) > 0)
-                  .map((op) => {
-                    const cheio = ocup[op] >= capacidadeHora(op);
-                    return (
-                      <span
-                        key={op}
-                        title={`Pico de ${op === "descarga" ? "descargas" : "carregamentos"} ao mesmo tempo nesta hora`}
-                        className={`text-xs ${cheio ? "font-semibold text-red-800" : "text-apagado"}`}
-                      >
-                        {op === "descarga" ? "Descarga" : "Carga"} {ocup[op]}/{capacidadeHora(op)}
-                      </span>
-                    );
-                  })}
-                {bloqueioUnidadeHora ? (
-                  <span className="text-xs font-semibold text-amber-800">Unidade bloqueada</span>
-                ) : docasBloqueadasHora.size > 0 ? (
-                  <span className="text-xs font-semibold text-amber-800">
-                    {docasBloqueadasHora.size} {docasBloqueadasHora.size === 1 ? "doca bloqueada" : "docas bloqueadas"}
-                  </span>
-                ) : null}
-              </div>
+              <span className="font-mono text-lg font-semibold">{String(h).padStart(2, "0")}:00</span>
               <div className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3">
                 {daHora.map((a) => (
                   <Cartao
