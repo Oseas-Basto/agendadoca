@@ -152,19 +152,25 @@ function CartaoDoca({ doca, patio, origem, chama }: { doca: Doca; patio: Patio; 
     const passou = new Date(a.fim).getTime() < Date.now();
     const outras = patio.livresPara(a.operacao).filter((d) => d.id !== doca.id);
     const nome = nomeTransportadora(a) ?? a.fornecedor ?? "—";
-    // Compacta, no mesmo tamanho das livres: só Ocupada, quem está nela e
-    // "Detalhes". Placa, tempo e ações aparecem ao expandir — assim uma doca
-    // ocupada não estica a fileira inteira.
+    // Compacta, no mesmo tamanho das livres: "Doca · Ocupada" e quem está
+    // nela, com a seta para expandir. Placa, tempo e ações aparecem ao
+    // expandir — assim uma doca ocupada não estica a fileira inteira.
     return (
       <details className="group cartao min-h-[104px] min-w-0 border-l-4 border-l-marca px-3.5 py-3 sm:open:col-span-2">
         <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
           <span className="flex flex-col gap-0.5 group-open:hidden">
-            <span className="font-semibold">{doca.nome}</span>
-            <span className="text-sm font-semibold text-aco">Ocupada</span>
-            <span className="truncate text-sm" title={nome}>
-              {nome}
+            <span className="flex items-baseline gap-2">
+              <span className="font-semibold">{doca.nome}</span>
+              <span className="text-sm font-semibold text-aco">· Ocupada</span>
             </span>
-            <span className="text-sm font-semibold text-aco">Detalhes ▾</span>
+            <span className="flex items-baseline gap-1.5 text-sm">
+              <span className="min-w-0 truncate" title={nome}>
+                {nome}
+              </span>
+              <span aria-hidden="true" className="shrink-0 font-semibold text-aco">
+                ▾
+              </span>
+            </span>
           </span>
           <span className="hidden items-baseline justify-between gap-2 group-open:flex">
             <span className="flex items-baseline gap-2">
