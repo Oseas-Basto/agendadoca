@@ -131,14 +131,22 @@ const MENSAGENS: Record<string, string> = {
 export async function mudarSituacao(fd: FormData) {
   const id = uuid(texto(fd, "id", 40));
   const status = texto(fd, "status", 20);
-  if (!(status in MENSAGENS)) voltar(id, "erro", "Ação inválida.");
+  // A lista de Ocorrências também tem as ações no cartão expandido; nesse
+  // caso volta para a lista (no mesmo filtro) em vez do detalhe.
+  const paraLista = texto(fd, "voltar_para", 10) === "lista";
+  const ver = texto(fd, "ver", 20) === "encerradas" ? "encerradas" : "abertas";
+  const destino = (tipo: "ok" | "erro", msg: string): never => {
+    if (paraLista) redirect(`/painel/ocorrencias?ver=${ver}&${tipo}=${encodeURIComponent(msg)}`);
+    voltar(id, tipo, msg);
+  };
+  if (!(status in MENSAGENS)) destino("erro", "Ação inválida.");
   const supabase = await createClient();
   const { error } = await supabase.rpc("mudar_ocorrencia", {
     p_ocorrencia: id,
     p_status: status,
     p_observacao: texto(fd, "observacao", 2000) || null,
   });
-  if (error) voltar(id, "erro", mensagem(error, "Não foi possível mudar a situação."));
+  if (error) destino("erro", mensagem(error, "Não foi possível mudar a situação."));
   revalidatePath("/painel", "layout");
-  voltar(id, "ok", MENSAGENS[status]);
+  destino("ok", MENSAGENS[status]);
 }
