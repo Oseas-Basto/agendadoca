@@ -7,10 +7,15 @@ import { traduzirErroDb } from "@/lib/erros-db";
 import { ehEtapa, type ItemConferencia } from "@/lib/recebimento";
 import { createClient } from "@/lib/supabase/server";
 
-function irPara(id: string, tipo: "erro" | "aviso", mensagem: string): never {
-  const url = new URL(`/painel/recebimento/${encodeURIComponent(id)}`, "http://x");
+function irPara(id: string, tipo: "erro" | "aviso", mensagem: string, origem?: string): never {
+  const base = origem === "/painel/fiscal" ? "/painel/fiscal" : `/painel/recebimento/${encodeURIComponent(id)}`;
+  const url = new URL(base, "http://x");
   url.searchParams.set(tipo, mensagem);
   redirect(url.pathname + url.search);
+}
+
+function origemDe(formData: FormData): string | undefined {
+  return formData.get("origem") === "/painel/fiscal" ? "/painel/fiscal" : undefined;
 }
 
 function idValido(v: FormDataEntryValue | null): string {
@@ -32,7 +37,8 @@ function instanteDe(horario: string): string | null {
 /** Registra o resultado da conferência de documentos (todos OK ou pendência com motivo). */
 export async function conferirDocumentos(formData: FormData) {
   const id = idValido(formData.get("id"));
-  if (!id) redirect("/painel/recebimento");
+  const origem = origemDe(formData);
+  if (!id) redirect(origem ?? "/painel/recebimento");
   const itens: ItemConferencia[] = [];
   for (let i = 0; i < 20; i++) {
     const nome = formData.get(`item_${i}`);
@@ -41,33 +47,50 @@ export async function conferirDocumentos(formData: FormData) {
   }
   const observacao = String(formData.get("observacao") ?? "").trim().slice(0, 500) || null;
 
+  // Duas saídas claras na tela do fiscal: liberar exige tudo OK; pendência exige
+  // algum item não OK (e a observação, que o banco também cobra).
+  const saida = String(formData.get("saida") ?? "");
+  if (saida === "liberar" && itens.some((i) => !i.ok)) {
+    irPara(
+      id,
+      "erro",
+      "Para liberar para o recebimento, marque todos os itens como corretos. Se algo não está OK, use Marcar pendência e explique na observação.",
+      origem,
+    );
+  }
+  if (saida === "pendencia" && itens.every((i) => i.ok)) {
+    irPara(id, "erro", "Para marcar pendência, desmarque o item que não está correto e explique na observação.", origem);
+  }
+
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("registrar_conferencia_docs", {
     p_agendamento: id,
     p_itens: itens,
     p_observacao: observacao,
   });
-  if (error) irPara(id, "erro", traduzirErroDb(error));
+  if (error) irPara(id, "erro", traduzirErroDb(error), origem);
   revalidatePath("/painel", "layout");
   irPara(
     id,
     "aviso",
     data === "ok"
-      ? "Documentos OK. O operador já pode chamar o caminhão para a doca."
-      : "Pendência registrada. O planejador e o fiscal já veem o aviso; o caminhão só vai para a doca depois de uma nova conferência OK.",
+      ? "Documentos liberados. O veículo já aparece no Recebimento para a equipe do armazém chamar para a doca."
+      : "Pendência registrada. O veículo não vai para o armazém; depois do ajuste, confira de novo aqui.",
+    origem,
   );
 }
 
 /** Admin libera a carga sem conferir os documentos (urgência), com motivo. */
 export async function dispensarDocumentos(formData: FormData) {
   const id = idValido(formData.get("id"));
-  if (!id) redirect("/painel/recebimento");
+  const origem = origemDe(formData);
+  if (!id) redirect(origem ?? "/painel/recebimento");
   const motivo = String(formData.get("motivo") ?? "").trim().slice(0, 300);
   const supabase = await createClient();
   const { error } = await supabase.rpc("dispensar_conferencia_docs", { p_agendamento: id, p_motivo: motivo });
-  if (error) irPara(id, "erro", traduzirErroDb(error));
+  if (error) irPara(id, "erro", traduzirErroDb(error), origem);
   revalidatePath("/painel", "layout");
-  irPara(id, "aviso", "Conferência dispensada. O motivo ficou no histórico.");
+  irPara(id, "aviso", "Conferência dispensada. O veículo já aparece no Recebimento; o motivo ficou no histórico.", origem);
 }
 
 /** Carimba uma etapa do protocolo (hora agora ou informada, e responsável). */

@@ -62,15 +62,11 @@ export default async function PainelLayout({ children }: { children: React.React
     | { docs: number; pendencias: number; na_doca: number; pos: number }
     | null
     | undefined;
-  // Contador do menu: o que pede ação de cada papel (inclui chegadas antecipadas a decidir)
-  const contadorRecebimento =
-    (!rec
-      ? 0
-      : papel === "fiscal"
-        ? rec.pendencias
-        : papel === "assistente"
-          ? rec.pos
-          : rec.docs + rec.pendencias + rec.pos) + (antecipadas ?? 0);
+  // Contadores do menu: documentos são do fiscal; o armazém só vê o veículo
+  // depois da liberação, então o Recebimento conta o pós-conferência (e as
+  // chegadas antecipadas a decidir, que continuam nessa tela).
+  const contadorFiscal = rec && (papel === "admin" || papel === "fiscal") ? rec.docs + rec.pendencias : 0;
+  const contadorRecebimento = (rec ? rec.pos : 0) + (antecipadas ?? 0);
   const pendenciasDocs = rec?.pendencias ?? 0;
   const avisarOperador = (papel === "admin" || papel === "operador") && (semLiberacao ?? 0) > 0;
 
@@ -94,7 +90,13 @@ export default async function PainelLayout({ children }: { children: React.React
             </button>
           </form>
         </div>
-        <MenuLateral pendentes={pendentes ?? 0} ocorrencias={ocorrencias ?? 0} recebimento={contadorRecebimento} papel={papel} />
+        <MenuLateral
+          pendentes={pendentes ?? 0}
+          ocorrencias={ocorrencias ?? 0}
+          recebimento={contadorRecebimento}
+          fiscal={contadorFiscal}
+          papel={papel}
+        />
         <div className="mt-auto hidden flex-col gap-3 border-t border-white/20 px-2 pt-4 text-sm text-[#BFDBFE] md:flex">
           <span className="[overflow-wrap:anywhere]">
             {perfil.nome}
@@ -144,13 +146,13 @@ export default async function PainelLayout({ children }: { children: React.React
         )}
         {pendenciasDocs > 0 && (papel === "planejador" || papel === "fiscal") && (
           <Link
-            href={papel === "planejador" ? "/painel/agendamentos" : "/painel/recebimento"}
+            href={papel === "planejador" ? "/painel/agendamentos" : "/painel/fiscal"}
             role="alert"
             className="flex flex-wrap items-center justify-between gap-2 bg-red-100 px-4 py-3 font-semibold text-red-950 hover:bg-red-200 print:hidden sm:px-8"
           >
             <span>
               📄 {pendenciasDocs} {pendenciasDocs === 1 ? "carga está parada" : "cargas estão paradas"} no pátio por pendência de
-              documentos. {papel === "planejador" ? "Peça o ajuste ao fornecedor ou ao fiscal." : "Ajuste e avise o recebimento."}
+              documentos. {papel === "planejador" ? "Peça o ajuste ao fornecedor ou ao fiscal." : "Confira de novo depois do ajuste."}
             </span>
             <span className="underline underline-offset-2">Ver quais</span>
           </Link>

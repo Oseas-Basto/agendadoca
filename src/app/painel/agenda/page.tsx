@@ -340,12 +340,14 @@ export default async function Agenda({ searchParams }: Props) {
     ...(estadiaCritica.length
       ? [{ titulo: `${estadiaCritica.length} perto do limite de estadia (${duracaoTexto(limiteMin)})`, detalhe: detalhe(estadiaCritica), href: "#linha-do-tempo", ponto: "bg-red-600" }]
       : []),
-    ...(docsProblema.length
+    // Pendência de documentos é a bola do fiscal: no Atenção hoje só o admin vê
+    // (o operador só enxerga o veículo no Recebimento depois da liberação).
+    ...(docsProblema.length && papel === "admin"
       ? [
           {
             titulo: `${docsProblema.length} com pendência de documentos / alerta na NF`,
             detalhe: detalhe(docsProblema),
-            href: docsProblema.length === 1 ? `/painel/recebimento/${docsProblema[0].id}` : "/painel/recebimento",
+            href: docsProblema.length === 1 ? `/painel/recebimento/${docsProblema[0].id}` : "/painel/fiscal",
             ponto: "bg-amber-500",
           },
         ]

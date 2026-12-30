@@ -321,22 +321,25 @@ export default async function Recebimento({ searchParams }: Props) {
   const prio = (a: Linha, b: Linha) =>
     Number(b.prioritaria) - Number(a.prioritaria) || (a.chegou_em ?? "").localeCompare(b.chegou_em ?? "");
 
+  // Separação fiscal × armazém: operador e assistente só enxergam o veículo
+  // depois da liberação do fiscal. Fiscal e admin continuam vendo tudo aqui.
+  const veDocumentos = papel === "admin" || papel === "fiscal";
   const secoes: Secao[] = [
     {
       id: "pendencia",
       titulo: "Pendência de documentos",
       dica: "Parado no pátio até ajustar. Depois do ajuste, conferir de novo.",
       cor: "border-l-red-700",
-      itens: linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendencia").sort(prio),
+      itens: veDocumentos ? linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendencia").sort(prio) : [],
       papeis: ["fiscal", "admin"],
     },
     {
       id: "docs",
       titulo: "Conferir documentos",
-      dica: "Nota, pedido e impostos — antes de chamar para a doca.",
+      dica: "Nota, pedido e impostos — antes de chamar para a doca. Fica na tela do fiscal.",
       cor: "border-l-amber-600",
-      itens: linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendente").sort(prio),
-      papeis: ["operador", "fiscal", "admin"],
+      itens: veDocumentos ? linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendente").sort(prio) : [],
+      papeis: ["fiscal", "admin"],
     },
     {
       id: "doca",
@@ -388,7 +391,9 @@ export default async function Recebimento({ searchParams }: Props) {
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight">Recebimento</h1>
         <p className="text-apagado">
-          Caminhões que já chegaram: conferir os documentos, descarregar e guardar a carga. Últimos 7 dias.
+          {veDocumentos
+            ? "Caminhões que já chegaram: conferir os documentos, descarregar e guardar a carga. Últimos 7 dias."
+            : "Veículos liberados pelo fiscal: chamar para a doca, descarregar e guardar a carga. Últimos 7 dias."}
         </p>
       </div>
       {agora.length > 0 && (
@@ -427,7 +432,9 @@ export default async function Recebimento({ searchParams }: Props) {
       )}
       {vazio && (
         <p className="cartao p-6 text-apagado">
-          Nenhuma carga em recebimento agora. Quando um caminhão fizer check-in na portaria, ele aparece aqui para a conferência dos documentos.
+          {veDocumentos
+            ? "Nenhuma carga em recebimento agora. Quando um caminhão fizer check-in na portaria, ele aparece aqui e na tela do fiscal para a conferência dos documentos."
+            : "Nenhuma carga liberada agora. Quando o fiscal liberar os documentos de um veículo, ele aparece aqui para a equipe do armazém."}
         </p>
       )}
       {ordenadas.map(
