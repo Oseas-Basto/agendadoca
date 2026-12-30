@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AvisoErro } from "@/components/AvisoErro";
 import { AutoAtualizar } from "@/components/AutoAtualizar";
+import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { BotaoStatus } from "@/components/BotaoStatus";
 import { ChamarDoca } from "@/components/ChamarDoca";
 import { LiberarChegada } from "@/components/LiberarChegada";
@@ -9,19 +10,111 @@ import { SeloPrioridade } from "@/components/SeloPrioridade";
 import { StatusPill } from "@/components/StatusPill";
 import { createClient } from "@/lib/supabase/server";
 import { diaCurto, diaDoISO, diaLongo, diaValido, hojeISO, hora, limitesDoDia } from "@/lib/datas";
-import { barrarPortaria, podeChamarDoca, podeDecidir } from "@/lib/papel";
+import { exigirPapel, PAPEIS_AGENDA, podeChamarDoca, podeDecidir, type Papel } from "@/lib/papel";
 import { aguardaDocs, haTempo, lerPatio, type Patio } from "@/lib/patio";
+import {
+  ETAPA_POR_ID,
+  etapasDisponiveis,
+  ITENS_PADRAO_CONFERENCIA,
+  type DocsStatus,
+  type EtapaFeita,
+  type EtapaId,
+  type ItemConferencia,
+} from "@/lib/recebimento";
 import { tempoRestanteEstadia, textoTempoEstadia } from "@/lib/estadia";
-import { duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, type Agendamento } from "@/lib/tipos";
+import { duracaoTexto, nomeTransportadora, PROXIMO_PASSO, SELECT_AGENDAMENTO, SELECT_NOTAS, type Agendamento, type NotaFiscal } from "@/lib/tipos";
+import { conferirDocumentos, dispensarDocumentos } from "../recebimento/actions";
 import { CalendarioMes, somarMeses, type ContagemDia } from "./CalendarioMes";
 
-type Props = { searchParams: Promise<{ dia?: string; mes?: string; erro?: string }> };
+type Props = { searchParams: Promise<{ dia?: string; mes?: string; erro?: string; aviso?: string }> };
 
 export const metadata = { title: "Agenda do dia · AgendaDoca" };
 
 const ATIVOS = ["solicitado", "confirmado", "chegou", "em_doca"];
 
 type BloqueioDia = { doca_id: string | null; inicio: string; fim: string; motivo: string | null };
+
+/** Carga que já passou pela portaria e está no fluxo (descarga ou carga). */
+type Fluxo = {
+  id: string;
+  codigo: string;
+  unidade_id: string;
+  status: "chegou" | "em_doca" | "liberado" | "concluido";
+  operacao: "descarga" | "carga";
+  placa: string | null;
+  motorista_nome: string | null;
+  fornecedor: string | null;
+  transportadora_nome: string | null;
+  transportadoras: { nome: string } | null;
+  docas: { nome: string } | null;
+  qtd_paletes: number | null;
+  prioritaria: boolean;
+  precisa_liberacao: boolean;
+  chegou_em: string | null;
+  em_doca_em: string | null;
+  docs_status: DocsStatus;
+  docs_em: string | null;
+  notas_fiscais: NotaFiscal[] | null;
+};
+
+type EtapaAtual = {
+  id: string;
+  rotulo: string;
+  classe: string;
+  bola: string;
+  desde: string | null;
+  /** Papéis donos da etapa (só eles têm botão; status é para todos) */
+  donos: Papel[];
+  proximoClique: string;
+};
+
+/** Onde a carga está agora, com quem está a bola e qual é o próximo clique. */
+function etapaAtual(a: Fluxo, feitas: Map<EtapaId, EtapaFeita>): EtapaAtual {
+  const tem = (e: EtapaId) => feitas.has(e);
+  if (a.status === "chegou" && a.precisa_liberacao)
+    return { id: "liberacao", rotulo: "Aguardando liberação da chegada", classe: "bg-red-100 text-red-900", bola: "Operador", desde: a.chegou_em, donos: ["admin", "operador"], proximoClique: "Liberar a chegada" };
+  if (a.operacao === "descarga" && a.status === "chegou" && a.docs_status === "pendencia")
+    return { id: "divergencias", rotulo: "Com divergências", classe: "bg-red-100 text-red-900", bola: "Planejador/fornecedor", desde: a.docs_em ?? a.chegou_em, donos: ["admin", "fiscal"], proximoClique: "Reavaliar divergência" };
+  if (a.operacao === "descarga" && a.status === "chegou" && a.docs_status === "pendente")
+    return { id: "fiscal", rotulo: "Aguardando conferência fiscal", classe: "bg-amber-100 text-amber-950", bola: "Fiscal", desde: a.chegou_em, donos: ["admin", "fiscal"], proximoClique: "Conferir documentos" };
+  if (a.status === "chegou")
+    return { id: "doca", rotulo: "Aguardando doca", classe: "bg-blue-100 text-blue-900", bola: "Operador", desde: a.docs_em ?? a.chegou_em, donos: ["admin", "operador"], proximoClique: "Chamar para a doca" };
+  if (tem("armazenamento") || a.status === "concluido")
+    return { id: "concluido", rotulo: "Concluído", classe: "bg-green-100 text-green-900", bola: "—", desde: feitas.get("armazenamento")?.em ?? a.em_doca_em, donos: [], proximoClique: "Protocolo completo" };
+  if (tem("fim_conferencia")) {
+    const proximas = etapasDisponiveis(feitas).filter((e) => e !== "inicio_descarga" && e !== "fim_descarga");
+    const proxima = proximas[0];
+    const lancamento = !tem("lancamento");
+    return {
+      id: lancamento ? "lancamento" : "identificacao",
+      rotulo: lancamento ? "Lançamento no ERP" : "Identificação / armazenamento",
+      classe: "bg-violet-100 text-violet-900",
+      bola: "Assistente",
+      desde: feitas.get("fim_conferencia")?.em ?? a.em_doca_em,
+      donos: proxima ? ETAPA_POR_ID[proxima].papeis : ["admin", "assistente"],
+      proximoClique: proxima ? ETAPA_POR_ID[proxima].rotulo : "Abrir recebimento",
+    };
+  }
+  const proximas = etapasDisponiveis(feitas);
+  return {
+    id: "na_doca",
+    rotulo: "Na doca · conferência",
+    classe: "bg-green-100 text-green-900",
+    bola: "Descarga/conferência",
+    desde: a.em_doca_em ?? a.chegou_em,
+    donos: ["admin", "operador"],
+    proximoClique: proximas.length ? ETAPA_POR_ID[proximas[0]].rotulo : "Abrir recebimento",
+  };
+}
+
+/** "há 42 min", "parado há 2 dias" — pendência antiga não some por idade. */
+function tempoParado(iso: string | null): string {
+  if (!iso) return "";
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (min < 1440) return haTempo(iso);
+  const dias = Math.floor(min / 1440);
+  return `parado há ${dias} ${dias === 1 ? "dia" : "dias"}`;
+}
 
 function Cartao({
   a,
@@ -121,7 +214,7 @@ function Cartao({
             {a.precisa_liberacao ? (
               <LiberarChegada id={a.id} origem={origem} />
             ) : (
-              <ChamarDoca id={a.id} origem={origem} docasLivres={patio.livresPara(a.operacao)} aguardaDocs={aguardaDocs(patio, a)} linkDocs={`/painel/recebimento/${a.id}`} />
+              <ChamarDoca id={a.id} origem={origem} docasLivres={patio.livresPara(a.operacao)} aguardaDocs={aguardaDocs(patio, a)} />
             )}
           </div>
         ) : (
@@ -175,14 +268,17 @@ export default async function Agenda({ searchParams }: Props) {
   // dado. Trocar de dia/mês recarrega esta página; cada ida ao banco em série
   // era tempo de tela parada. Quem não pode ficar na tela continua barrado
   // (redirect) e o banco só entrega dados da própria empresa (RLS).
+  const desdeFluxo = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const [
     papel,
     { data: lista, error },
     { data: doMes },
     { data: unidadeData },
     { data: avulsasData },
+    { data: fluxoData },
+    { data: docsAntigosData },
   ] = await Promise.all([
-    barrarPortaria(),
+    exigirPapel(PAPEIS_AGENDA),
     supabase
       .from("agendamentos")
       .select(SELECT_AGENDAMENTO)
@@ -211,7 +307,36 @@ export default async function Agenda({ searchParams }: Props) {
           .is("saida_em", null)
           .order("entrada_em")
       : Promise.resolve({ data: [] }),
+    // Cargas que já passaram pela portaria (Minha fila + acompanhamento).
+    // Últimos 7 dias, mas pendência de documentos entra sem corte de idade.
+    ehHoje
+      ? supabase
+          .from("agendamentos")
+          .select(
+            `id, codigo, unidade_id, status, operacao, placa, motorista_nome, fornecedor, transportadora_nome, qtd_paletes, prioritaria, precisa_liberacao, chegou_em, em_doca_em, docs_status, docs_em, transportadoras!agendamentos_transportadora_id_fkey(nome), docas(nome), ${SELECT_NOTAS}`,
+          )
+          .in("status", ["chegou", "em_doca", "liberado", "concluido"])
+          .gte("chegou_em", desdeFluxo)
+          .order("chegou_em")
+          .limit(300)
+      : Promise.resolve({ data: [] }),
+    // Pendência/conferência de documentos antiga entra sem corte de idade
+    ehHoje
+      ? supabase
+          .from("agendamentos")
+          .select(
+            `id, codigo, unidade_id, status, operacao, placa, motorista_nome, fornecedor, transportadora_nome, qtd_paletes, prioritaria, precisa_liberacao, chegou_em, em_doca_em, docs_status, docs_em, transportadoras!agendamentos_transportadora_id_fkey(nome), docas(nome), ${SELECT_NOTAS}`,
+          )
+          .eq("operacao", "descarga")
+          .eq("status", "chegou")
+          .in("docs_status", ["pendente", "pendencia"])
+          .lt("chegou_em", desdeFluxo)
+          .order("chegou_em")
+          .limit(300)
+      : Promise.resolve({ data: [] }),
   ]);
+  const fluxo = [...((fluxoData ?? []) as unknown as Fluxo[]), ...((docsAntigosData ?? []) as unknown as Fluxo[])];
+  const fluxoIds = fluxo.map((f) => f.id);
   const decide = podeDecidir(papel);
   const chama = podeChamarDoca(papel);
   // Ocorrências aguardando o planejador: só admin e planejador veem esse alerta.
@@ -231,7 +356,14 @@ export default async function Agenda({ searchParams }: Props) {
   // da unidade; as ocorrências dependem do papel. A unidade já buscada é
   // passada ao lerPatio para ele não buscar a mesma unidade de novo em série.
   const unidadeId = (unidadeData as { id?: string } | null)?.id;
-  const [patio, { data: bloqueiosData }, { count: ocorrenciasPendentes }] = await Promise.all([
+  const [
+    patio,
+    { data: bloqueiosData },
+    { data: ocorrenciasData, count: ocorrenciasPendentes },
+    { data: etapasData },
+    { data: confData },
+    { data: unidadesFluxoData },
+  ] = await Promise.all([
     lerPatio(supabase, unidadeData as { id: string; conferencia_documental: boolean | null } | null),
     unidadeId
       ? supabase
@@ -242,11 +374,53 @@ export default async function Agenda({ searchParams }: Props) {
           .gt("fim", de)
           .order("inicio")
       : Promise.resolve({ data: [] }),
-    // Ocorrências esperando o planejador (só hoje, e só para admin/planejador)
+    // Ocorrências esperando o planejador (só hoje, e só para admin/planejador;
+    // a RLS já limita o planejador às dos fornecedores dele)
     ehHoje && veOcorrencias
-      ? supabase.from("ocorrencias").select("id", { count: "exact", head: true }).eq("status", "pendente")
-      : Promise.resolve({ count: 0 }),
+      ? supabase
+          .from("ocorrencias")
+          .select("id, criado_em, agendamentos(codigo, placa, fornecedor)", { count: "exact" })
+          .eq("status", "pendente")
+          .order("criado_em")
+          .limit(50)
+      : Promise.resolve({ data: [], count: 0 }),
+    // Etapas do protocolo de todas as cargas do fluxo, numa consulta só
+    fluxoIds.length
+      ? supabase.from("etapas_recebimento").select("agendamento_id, etapa, em, responsavel").in("agendamento_id", fluxoIds)
+      : Promise.resolve({ data: [] }),
+    // Última conferência de documentos (motivo da divergência e itens marcados)
+    fluxoIds.length
+      ? supabase
+          .from("conferencias_docs")
+          .select("agendamento_id, resultado, itens, observacao, por_nome, em")
+          .in("agendamento_id", fluxoIds)
+          .order("em", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    // Checklist de documentos de cada unidade envolvida
+    fluxo.length
+      ? supabase
+          .from("unidades")
+          .select("id, conferencia_documental, itens_conferencia")
+          .in("id", [...new Set(fluxo.map((f) => f.unidade_id))])
+      : Promise.resolve({ data: [] }),
   ]);
+  const etapasPorCarga = new Map<string, Map<EtapaId, EtapaFeita>>();
+  for (const e of (etapasData ?? []) as { agendamento_id: string; etapa: EtapaId; em: string; responsavel: string }[]) {
+    if (!etapasPorCarga.has(e.agendamento_id)) etapasPorCarga.set(e.agendamento_id, new Map());
+    etapasPorCarga.get(e.agendamento_id)!.set(e.etapa, { etapa: e.etapa, em: e.em, responsavel: e.responsavel });
+  }
+  const ultimaConf = new Map<string, { resultado: string; itens: ItemConferencia[]; observacao: string | null; por_nome: string | null; em: string }>();
+  for (const c of (confData ?? []) as { agendamento_id: string; resultado: string; itens: ItemConferencia[]; observacao: string | null; por_nome: string | null; em: string }[]) {
+    if (!ultimaConf.has(c.agendamento_id)) ultimaConf.set(c.agendamento_id, c);
+  }
+  const unidadesFluxo = new Map(
+    ((unidadesFluxoData ?? []) as { id: string; conferencia_documental: boolean | null; itens_conferencia: string[] | null }[]).map((u) => [u.id, u]),
+  );
+  const ocorrenciasFila = (ocorrenciasData ?? []) as unknown as {
+    id: string;
+    criado_em: string;
+    agendamentos: { codigo: string; placa: string | null; fornecedor: string | null } | null;
+  }[];
   const bloqueiosDia = (bloqueiosData ?? []) as BloqueioDia[];
   const bloqueioUnidade = bloqueiosDia.find((b) => b.doca_id === null) ?? null;
 
@@ -332,7 +506,7 @@ export default async function Agenda({ searchParams }: Props) {
 
   const alertas: { titulo: string; detalhe: string; href: string; ponto: string }[] = [
     ...(semLiberacao.length
-      ? [{ titulo: `${semLiberacao.length} chegou sem agendamento aprovado`, detalhe: detalhe(semLiberacao), href: "#fila", ponto: "bg-red-600" }]
+      ? [{ titulo: `${semLiberacao.length} chegou sem agendamento aprovado`, detalhe: detalhe(semLiberacao), href: "#minha-fila", ponto: "bg-red-600" }]
       : []),
     ...(atrasados.length
       ? [{ titulo: `${atrasados.length} ${atrasados.length === 1 ? "horário atrasado" : "horários atrasados"} (não chegou)`, detalhe: detalhe(atrasados), href: "#linha-do-tempo", ponto: "bg-red-600" }]
@@ -340,14 +514,14 @@ export default async function Agenda({ searchParams }: Props) {
     ...(estadiaCritica.length
       ? [{ titulo: `${estadiaCritica.length} perto do limite de estadia (${duracaoTexto(limiteMin)})`, detalhe: detalhe(estadiaCritica), href: "#linha-do-tempo", ponto: "bg-red-600" }]
       : []),
-    // Pendência de documentos é a bola do fiscal: no Atenção hoje só o admin vê
-    // (o operador só enxerga o veículo no Recebimento depois da liberação).
-    ...(docsProblema.length && papel === "admin"
+    // Pendência de documentos: alerta para quem resolve (fiscal, planejador, admin).
+    // O status em si aparece para todos no acompanhamento do dia.
+    ...(docsProblema.length && (papel === "admin" || papel === "fiscal" || papel === "planejador")
       ? [
           {
             titulo: `${docsProblema.length} com pendência de documentos / alerta na NF`,
             detalhe: detalhe(docsProblema),
-            href: docsProblema.length === 1 ? `/painel/recebimento/${docsProblema[0].id}` : "/painel/fiscal",
+            href: "#minha-fila",
             ponto: "bg-amber-500",
           },
         ]
@@ -377,12 +551,44 @@ export default async function Agenda({ searchParams }: Props) {
       : []),
   ];
 
+  // Central pós-portaria: "Minha fila" é o que está com a bola na mão deste
+  // papel; o acompanhamento mostra o status de cada etapa para todos, sem
+  // botão nas etapas alheias. A trava de verdade é do servidor/banco (RPCs
+  // conferem o papel); aqui só aparece a ação do dono da etapa.
+  const comEtapa = fluxo.map((a) => ({ a, etapa: etapaAtual(a, etapasPorCarga.get(a.id) ?? new Map()) }));
+  const ordemEtapa: Record<string, number> = { liberacao: 0, divergencias: 1, fiscal: 2, doca: 3, na_doca: 4, lancamento: 5, identificacao: 6, concluido: 7 };
+  const porEspera = (x: (typeof comEtapa)[number], y: (typeof comEtapa)[number]) =>
+    Number(y.a.prioritaria) - Number(x.a.prioritaria) || (x.etapa.desde ?? "").localeCompare(y.etapa.desde ?? "");
+  const acompanhamento = [...comEtapa].sort(
+    (x, y) => (ordemEtapa[x.etapa.id] ?? 9) - (ordemEtapa[y.etapa.id] ?? 9) || porEspera(x, y),
+  );
+  const minhaFila = comEtapa
+    .filter(({ etapa }) => {
+      if (papel === "admin") return etapa.id === "divergencias" || etapa.id === "liberacao" || etapa.id === "fiscal";
+      if (papel === "planejador") return etapa.id === "divergencias";
+      return etapa.donos.includes(papel) && etapa.id !== "concluido";
+    })
+    .sort(porEspera);
+  const rotuloFila: Record<Papel, string> = {
+    admin: "decisões e exceções",
+    planejador: "pendências e ocorrências dos seus fornecedores",
+    operador: "liberados para a doca e na doca",
+    portaria: "",
+    fiscal: "documentos a conferir",
+    assistente: "pós-conferência: lançamento no ERP, identificação e armazenamento",
+  };
+
   return (
     <main className="flex flex-col gap-5 p-4 sm:p-8">
       {ehHoje && <AutoAtualizar segundos={30} />}
       <div className="flex flex-col gap-1">
         <span className="text-sm text-apagado">{ehHoje ? "Hoje" : "Outro dia"}</span>
         <h1 className="text-3xl font-bold tracking-tight">{diaLongo(dia)}</h1>
+        {params.aviso && (
+          <p role="status" className="mt-2 rounded-lg bg-green-50 px-4 py-3 font-semibold text-green-900">
+            {params.aviso}
+          </p>
+        )}
         {params.erro || error ? (
           <div className="mt-2">
             <AvisoErro mensagem={params.erro ?? "Não foi possível carregar a agenda."} />
@@ -449,52 +655,200 @@ export default async function Agenda({ searchParams }: Props) {
         )}
       </div>
 
-      {ehHoje && patio.fila.length > 0 && (
-        <section aria-labelledby="fila" className="flex flex-col gap-3">
-          <h2 id="fila" className="text-lg font-semibold">
-            Fila do pátio · {patio.fila.length} {patio.fila.length === 1 ? "caminhão" : "caminhões"}
-          </h2>
+      {ehHoje && (
+        <section aria-labelledby="minha-fila" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="minha-fila" className="text-lg font-semibold">
+              Minha fila · {minhaFila.length + (veOcorrencias ? ocorrenciasFila.length : 0)}
+            </h2>
+            <p className="text-sm text-apagado">
+              {rotuloFila[papel]}. Depois da portaria, tudo se gerencia aqui: o status de cada etapa é visível para
+              todos; o botão de ação só aparece para o dono da etapa.
+            </p>
+          </div>
+          {minhaFila.length === 0 && ocorrenciasFila.length === 0 && (
+            <p className="cartao p-5 text-apagado">
+              Nada na sua fila agora. Quando uma carga chegar na sua etapa, ela aparece aqui com o próximo clique.
+            </p>
+          )}
           <div className="flex flex-col gap-2.5">
-            {patio.fila.map(({ agendamento: a, chegada }) => (
+            {minhaFila.map(({ a, etapa }) => {
+              const notas = (a.notas_fiscais ?? []).map((n) => n.numero).filter(Boolean).join(", ");
+              const conf = ultimaConf.get(a.id);
+              const unidade = unidadesFluxo.get(a.unidade_id);
+              const itensUnidade = ((unidade?.itens_conferencia as string[] | null) ?? ITENS_PADRAO_CONFERENCIA).filter(Boolean);
+              const marcados = new Map((conf?.itens ?? []).map((i) => [i.item, i.ok]));
+              const ehFiscal = etapa.id === "fiscal" || etapa.id === "divergencias";
+              return (
+                <details key={a.id} className="group cartao min-w-0 border-l-4 border-l-marca p-4">
+                  <summary className="flex cursor-pointer flex-col gap-1 list-none [&::-webkit-details-marker]:hidden">
+                    <span className="flex items-baseline justify-between gap-3">
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                        <span className="shrink-0 font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
+                        <span className="min-w-0 truncate font-semibold">{a.fornecedor ?? nomeTransportadora(a as never) ?? "—"}</span>
+                        <SeloPrioridade prioritaria={a.prioritaria} />
+                        <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${etapa.classe}`}>{etapa.rotulo}</span>
+                      </span>
+                      <span aria-hidden="true" className="shrink-0 font-semibold text-aco">
+                        <span className="group-open:hidden">▾</span>
+                        <span className="hidden group-open:inline">▴</span>
+                      </span>
+                    </span>
+                    <span className="text-sm text-apagado">
+                      {[a.docas?.nome, a.qtd_paletes != null ? `${a.qtd_paletes} paletes` : null, notas ? `NF ${notas}` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                      <span className="text-sm font-semibold">
+                        <span aria-hidden="true" className="text-marca">● </span>
+                        Bola com: {etapa.bola}
+                        {etapa.desde ? ` · ${tempoParado(etapa.desde)}` : ""}
+                      </span>
+                      <span className="text-sm font-semibold text-marca">Próximo clique: {etapa.proximoClique} →</span>
+                    </span>
+                    {etapa.id === "divergencias" && conf?.observacao && (
+                      <span className="mt-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900">
+                        <b>Motivo:</b> {conf.observacao}
+                      </span>
+                    )}
+                  </summary>
+                  <div className="mt-3 flex flex-col gap-3 border-t border-linha pt-3">
+                    {ehFiscal && (papel === "fiscal" || papel === "admin") ? (
+                      <>
+                        <ResumoNotas notas={a.notas_fiscais} />
+                        <form action={conferirDocumentos} className="flex flex-col gap-3">
+                          <input type="hidden" name="id" value={a.id} />
+                          <input type="hidden" name="origem" value="/painel/agenda" />
+                          <fieldset className="flex flex-col gap-2">
+                            <legend className="rotulo">Marque o que está correto</legend>
+                            {itensUnidade.map((item, i) => (
+                              <label key={i} className="flex min-h-11 items-center gap-3 rounded-lg border border-linha px-3">
+                                <input type="hidden" name={`item_${i}`} value={item} />
+                                <input type="checkbox" name={`ok_${i}`} defaultChecked={marcados.get(item) === true} className="size-5" />
+                                <span>{item}</span>
+                              </label>
+                            ))}
+                          </fieldset>
+                          <label className="flex flex-col gap-1">
+                            <span className="rotulo">Observação (obrigatória se algum item não estiver OK)</span>
+                            <textarea name="observacao" rows={3} maxLength={500} className="campo" />
+                          </label>
+                          <div className="flex flex-wrap gap-2">
+                            <BotaoEnviar classe="btn-marca min-h-12 flex-1 px-6 text-base" pendente="Liberando…" nome="saida" valor="liberar">
+                              Liberar para o recebimento →
+                            </BotaoEnviar>
+                            <BotaoEnviar
+                              classe="btn min-h-12 flex-1 border border-red-300 bg-white px-6 text-base font-semibold text-red-800"
+                              pendente="Registrando…"
+                              nome="saida"
+                              valor="pendencia"
+                            >
+                              Marcar pendência
+                            </BotaoEnviar>
+                          </div>
+                        </form>
+                        {papel === "admin" && unidade?.conferencia_documental !== false && (
+                          <details className="rounded-lg border border-linha p-3">
+                            <summary className="cursor-pointer text-sm font-semibold">Liberar sem conferir (urgência)</summary>
+                            <form action={dispensarDocumentos} className="mt-3 flex flex-col gap-2">
+                              <input type="hidden" name="id" value={a.id} />
+                              <input type="hidden" name="origem" value="/painel/agenda" />
+                              <label className="flex flex-col gap-1">
+                                <span className="rotulo">Motivo</span>
+                                <input name="motivo" required minLength={3} maxLength={300} className="campo" />
+                              </label>
+                              <div>
+                                <BotaoEnviar classe="btn-claro" pendente="Dispensando…">
+                                  Dispensar conferência
+                                </BotaoEnviar>
+                              </div>
+                            </form>
+                          </details>
+                        )}
+                      </>
+                    ) : etapa.id === "liberacao" && chama ? (
+                      <LiberarChegada id={a.id} origem={origem} />
+                    ) : etapa.id === "doca" && chama ? (
+                      <ChamarDoca
+                        id={a.id}
+                        origem={origem}
+                        docasLivres={patio.livresPara(a.operacao)}
+                        aguardaDocs={aguardaDocs(patio, a)}
+                        semDocaTexto={`Nenhuma doca livre para ${a.operacao === "descarga" ? "descarga" : "carregamento"} agora`}
+                      />
+                    ) : etapa.id === "divergencias" && papel === "planejador" ? (
+                      <p className="rounded-lg bg-chao px-3 py-2.5 text-sm font-semibold text-apagado" role="status">
+                        Peça o ajuste dos documentos ao fornecedor. Depois do ajuste, o fiscal confere de novo e libera.
+                      </p>
+                    ) : (
+                      <Link href={`/painel/recebimento/${a.id}`} className="btn-marca min-h-12 self-start px-6 text-base">
+                        {etapa.proximoClique} →
+                      </Link>
+                    )}
+                  </div>
+                </details>
+              );
+            })}
+            {veOcorrencias &&
+              ocorrenciasFila.map((o) => (
+                <article key={o.id} className="cartao flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-l-4 border-l-amber-500 p-4">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="font-semibold">
+                      Ocorrência aguardando o planejador
+                      {o.agendamentos?.placa ? <span className="font-mono"> · {o.agendamentos.placa}</span> : null}
+                      {o.agendamentos?.fornecedor ? ` · ${o.agendamentos.fornecedor}` : ""}
+                    </span>
+                    <span className="text-sm text-apagado">
+                      Bola com: Planejador · {tempoParado(o.criado_em)} · repassar ao fornecedor
+                    </span>
+                  </span>
+                  <Link href="/painel/ocorrencias" className="btn-claro min-h-11 px-4">
+                    Abrir ocorrências →
+                  </Link>
+                </article>
+              ))}
+          </div>
+        </section>
+      )}
+
+      {ehHoje && acompanhamento.length > 0 && (
+        <section aria-labelledby="acompanhamento" className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 id="acompanhamento" className="text-lg font-semibold">
+              Acompanhamento do dia — status para todos · {acompanhamento.length}
+            </h2>
+            <p className="text-sm text-apagado">
+              Onde cada carga está e com quem está a bola. Sem botão nas etapas alheias: a ação fica na Minha fila de
+              quem é dono da etapa.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            {acompanhamento.map(({ a, etapa }) => (
               <article
                 key={a.id}
-                className="cartao flex min-w-0 flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4"
+                className="cartao flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3"
               >
-                <span className="flex min-w-[120px] flex-wrap items-center gap-2">
-                  <span className="font-mono text-xl font-semibold">{a.placa ?? "—"}</span>
-                  <SeloPrioridade prioritaria={a.prioritaria} />
+                <span className="shrink-0 font-mono font-semibold">{a.placa ?? "—"}</span>
+                <span className="min-w-0 flex-1 truncate">{a.fornecedor ?? nomeTransportadora(a as never) ?? "—"}</span>
+                <span className="text-sm text-apagado">
+                  Bola com: {etapa.bola}
+                  {etapa.desde ? ` · ${tempoParado(etapa.desde)}` : ""}
                 </span>
-                <span className="flex min-w-[220px] flex-1 flex-col gap-0.5">
-                  <span className="text-[15px]">
-                    {nomeTransportadora(a) ?? "—"} · {a.operacao === "descarga" ? "descarga" : "carga"} · agendado{" "}
-                    {hora(a.inicio)}
-                  </span>
-                  <span className="text-sm text-apagado">{chegada ? `chegou ${haTempo(chegada)}` : "no pátio"}</span>
-                </span>
-                <span className="ml-auto w-full max-w-xl flex-[1_1_320px]">
-                  {chama && a.precisa_liberacao ? (
-                    <LiberarChegada id={a.id} origem={origem} />
-                  ) : chama ? (
-                    <ChamarDoca
-                      id={a.id}
-                      origem={origem}
-                      docasLivres={patio.livresPara(a.operacao)}
-                      aguardaDocs={aguardaDocs(patio, a)}
-                      linkDocs={`/painel/recebimento/${a.id}`}
-                      semDocaTexto={`Nenhuma doca livre para ${a.operacao === "descarga" ? "descarga" : "carregamento"} agora`}
-                    />
-                  ) : (
-                    <p className="text-right text-sm font-semibold text-apagado">
-                      Aguardando o operador chamar para a doca
-                    </p>
-                  )}
-                </span>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${etapa.classe}`}>{etapa.rotulo}</span>
+                {etapa.donos.includes(papel) && etapa.id !== "concluido" && (
+                  <span className="text-xs font-bold text-marca">sua etapa</span>
+                )}
+                {papel === "admin" && etapa.id !== "concluido" && (
+                  <Link href={`/painel/recebimento/${a.id}`} className="text-xs font-bold text-marca underline underline-offset-2">
+                    abrir etapa →
+                  </Link>
+                )}
               </article>
             ))}
           </div>
         </section>
       )}
-
       {ehHoje && avulsas.length > 0 && (
         <section aria-labelledby="avulsas" className="flex flex-col gap-3">
           <h2 id="avulsas" className="text-lg font-semibold">

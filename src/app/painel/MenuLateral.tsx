@@ -113,13 +113,14 @@ export function MenuLateral({
       { href: "/painel/configuracoes", nome: "Configurações", icone: "configuracoes" },
     ],
     planejador: [
+      { href: "/painel/agenda", nome: "Agenda do dia", icone: "agenda" },
       { href: "/painel/agendamentos", nome: "Meus agendamentos", icone: "agendamentos" },
       { href: "/painel/fornecedores", nome: "Fornecedores", icone: "fornecedores" },
       { href: "/painel/ocorrencias", nome: "Ocorrências", icone: "ocorrencias", contador: ocorrencias },
       { href: "/painel/indicadores", nome: "Indicadores", icone: "indicadores" },
     ],
     operador: [
-      { href: "/painel/agenda", nome: "Docas e pátio", icone: "agenda" },
+      { href: "/painel/agenda", nome: "Agenda do dia", icone: "agenda" },
       { href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento },
       { href: "/painel/ocorrencias", nome: "Ocorrências", icone: "ocorrencias" },
       { href: "/painel/tv", nome: "Painel de TV", icone: "tv" },
@@ -130,10 +131,14 @@ export function MenuLateral({
       { href: "/painel/tv", nome: "Painel de TV", icone: "tv" },
     ],
     fiscal: [
+      { href: "/painel/agenda", nome: "Agenda do dia", icone: "agenda", contador: fiscal },
       { href: "/painel/fiscal", nome: "Fiscal", icone: "fiscal", contador: fiscal },
       { href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento },
     ],
-    assistente: [{ href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento }],
+    assistente: [
+      { href: "/painel/agenda", nome: "Agenda do dia", icone: "agenda", contador: recebimento },
+      { href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento },
+    ],
   }[papel];
 
   return (

@@ -146,7 +146,7 @@ export default async function PainelLayout({ children }: { children: React.React
         )}
         {pendenciasDocs > 0 && (papel === "planejador" || papel === "fiscal") && (
           <Link
-            href={papel === "planejador" ? "/painel/agendamentos" : "/painel/fiscal"}
+            href="/painel/agenda"
             role="alert"
             className="flex flex-wrap items-center justify-between gap-2 bg-red-100 px-4 py-3 font-semibold text-red-950 hover:bg-red-200 print:hidden sm:px-8"
           >

@@ -42,13 +42,13 @@ export function podeConferirDocs(papel: Papel | null): boolean {
   return papel === "admin" || papel === "fiscal";
 }
 
-/** Tela inicial de cada papel. */
+/** Agenda do dia é a central pós-portaria: todos os papéis internos, menos a portaria. */
+export const PAPEIS_AGENDA: Papel[] = ["admin", "planejador", "operador", "fiscal", "assistente"];
+
+/** Tela inicial de cada papel: depois da portaria, tudo se gerencia na Agenda do dia. */
 export function inicioDoPapel(papel: Papel | null): string {
   if (!papel) return "/acesso"; // sem empresa, desativado ou fornecedor: fora do painel
   if (papel === "portaria") return "/painel/portaria";
-  if (papel === "planejador") return "/painel/agendamentos";
-  if (papel === "fiscal") return "/painel/fiscal";
-  if (papel === "assistente") return "/painel/recebimento";
   return "/painel/agenda";
 }
 
