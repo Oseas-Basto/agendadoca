@@ -8,14 +8,18 @@ import { ehEtapa, type ItemConferencia } from "@/lib/recebimento";
 import { createClient } from "@/lib/supabase/server";
 
 function irPara(id: string, tipo: "erro" | "aviso", mensagem: string, origem?: string): never {
-  const base = origem === "/painel/fiscal" ? "/painel/fiscal" : `/painel/recebimento/${encodeURIComponent(id)}`;
+  const base =
+    origem === "/painel/fiscal" || origem === "/painel/agenda"
+      ? origem
+      : `/painel/recebimento/${encodeURIComponent(id)}`;
   const url = new URL(base, "http://x");
   url.searchParams.set(tipo, mensagem);
   redirect(url.pathname + url.search);
 }
 
 function origemDe(formData: FormData): string | undefined {
-  return formData.get("origem") === "/painel/fiscal" ? "/painel/fiscal" : undefined;
+  const origem = formData.get("origem");
+  return origem === "/painel/fiscal" || origem === "/painel/agenda" ? origem : undefined;
 }
 
 function idValido(v: FormDataEntryValue | null): string {
