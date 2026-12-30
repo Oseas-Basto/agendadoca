@@ -47,6 +47,8 @@ type Secao = {
   titulo: string;
   dica: string;
   itens: Linha[];
+  /** Cor da barrinha do título da seção */
+  cor: string;
   /** Quem trabalha nesta seção (para ordenar e destacar para cada papel) */
   papeis: Papel[];
 };
@@ -63,65 +65,97 @@ function Cartao({
   motivo?: string | null;
 }) {
   const notas = (a.notas_fiscais ?? []).map((n) => n.numero).filter(Boolean).join(", ");
+  const transportadora = nomeTransportadora(a as never);
   const proximas = etapasDisponiveis(feitas);
   const marco = secao === "docs" || secao === "pendencia" || secao === "doca" ? a.chegou_em : (a.em_doca_em ?? a.chegou_em);
+  const tempo =
+    secao === "recebimento" && a.em_doca_em ? `na doca ${haTempo(a.em_doca_em)}` : marco ? haTempo(marco) : "";
+  const proximoEtapas = proximas.length
+    ? proximas
+        .slice(0, 2)
+        .map((id) => `${ETAPA_POR_ID[id].rotulo} (${quemFaz(ETAPA_POR_ID[id])})`)
+        .join(" · ")
+    : "Protocolo completo";
+  const proximoPasso =
+    secao === "pendencia"
+      ? "Aguardar o ajuste e conferir de novo"
+      : secao === "docs"
+        ? "Conferir os documentos (fiscal)"
+        : secao === "doca"
+          ? `Documentos ${a.docs_status === "dispensada" ? "dispensados" : "OK"} · o operador chama para a doca`
+          : proximoEtapas;
+  const linha2 = [
+    (secao === "recebimento" || secao === "pos") && a.docas?.nome ? a.docas.nome : null,
+    a.qtd_paletes != null ? `${a.qtd_paletes} paletes` : null,
+    notas ? `NF ${notas}` : null,
+    secao === "recebimento" || secao === "pos"
+      ? proximas.length
+        ? `próximo: ${ETAPA_POR_ID[proximas[0]].rotulo.toLowerCase()} (${quemFaz(ETAPA_POR_ID[proximas[0]])})`
+        : "protocolo completo"
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const detalhes: [string, string][] = [
+    ...(transportadora ? [["Transportadora", transportadora] as [string, string]] : []),
+    ...(a.motorista_nome ? [["Motorista", a.motorista_nome] as [string, string]] : []),
+    ["Código do agendamento", a.codigo],
+    ...(a.docas?.nome && a.status !== "chegou" ? [["Doca", a.docas.nome] as [string, string]] : []),
+    ["Próximo passo", proximoPasso],
+  ];
   return (
-    <Link
-      href={`/painel/recebimento/${a.id}`}
-      className={`cartao flex min-w-0 flex-col gap-2 border-l-4 p-4 hover:bg-chao ${
+    <details
+      className={`group cartao min-w-0 border-l-4 p-4 ${
         secao === "pendencia" ? "border-l-red-700" : a.prioritaria ? "border-l-red-700" : "border-l-marca"
       }`}
     >
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
-          <SeloPrioridade prioritaria={a.prioritaria} />
+      <summary className="flex cursor-pointer flex-col gap-1 list-none [&::-webkit-details-marker]:hidden">
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="shrink-0 font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
+            <span className="min-w-0 truncate font-semibold">{a.fornecedor ?? "Fornecedor a informar"}</span>
+            <SeloPrioridade prioritaria={a.prioritaria} />
+          </span>
+          <span className="flex shrink-0 items-center gap-2">
+            {tempo && <span className="text-sm text-apagado">{tempo}</span>}
+            <span aria-hidden="true" className="font-semibold text-aco">
+              <span className="group-open:hidden">▾</span>
+              <span className="hidden group-open:inline">▴</span>
+            </span>
+          </span>
         </span>
-        <span className="text-xs text-apagado">{marco ? haTempo(marco) : ""}</span>
+        {linha2 && <span className="text-sm text-apagado">{linha2}</span>}
+        {secao === "pendencia" && motivo && (
+          <span className="mt-1 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900">
+            <b>Pendência:</b> {motivo}
+          </span>
+        )}
+      </summary>
+      <div className="mt-3 flex flex-col gap-3 border-t border-linha pt-3">
+        <dl className="grid grid-cols-[minmax(0,11rem)_1fr] gap-x-4 gap-y-1 text-sm">
+          {detalhes.map(([rotulo, valor]) => (
+            <div key={rotulo} className="contents">
+              <dt className="text-apagado">{rotulo}</dt>
+              <dd className="min-w-0">{valor}</dd>
+            </div>
+          ))}
+        </dl>
+        {feitas.size > 0 && (
+          <span className="flex flex-wrap gap-1" aria-label="Etapas feitas">
+            {[...feitas.values()]
+              .sort((x, y) => x.em.localeCompare(y.em))
+              .map((e) => (
+                <span key={e.etapa} className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-900">
+                  {ETAPA_POR_ID[e.etapa].rotulo} {hora(e.em)}
+                </span>
+              ))}
+          </span>
+        )}
+        <Link href={`/painel/recebimento/${a.id}`} className="btn-marca min-h-12 self-start px-6 text-base">
+          {secao === "docs" || secao === "pendencia" ? "Abrir conferência →" : "Abrir recebimento →"}
+        </Link>
       </div>
-      <span className="text-sm">
-        {a.fornecedor ?? "Fornecedor a informar"}
-        {nomeTransportadora(a as never) ? ` · ${nomeTransportadora(a as never)}` : ""}
-      </span>
-      <span className="text-sm text-apagado">
-        {a.codigo}
-        {a.qtd_paletes != null ? ` · ${a.qtd_paletes} paletes` : ""}
-        {notas ? ` · NF ${notas}` : ""}
-        {a.docas?.nome && a.status !== "chegou" ? ` · ${a.docas.nome}` : ""}
-      </span>
-      {secao === "pendencia" && motivo && (
-        <span className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900">
-          <b>Pendência:</b> {motivo}
-        </span>
-      )}
-      {secao === "docs" && <span className="text-sm font-semibold text-amber-900">Conferir COA, pedido, flags e impostos →</span>}
-      {secao === "doca" && (
-        <span className="text-sm font-semibold text-green-800">
-          Documentos {a.docs_status === "dispensada" ? "dispensados" : "OK"} · o operador chama para a doca
-        </span>
-      )}
-      {(secao === "recebimento" || secao === "pos") && (
-        <span className="text-sm font-semibold text-ink">
-          {proximas.length
-            ? `Próximo: ${proximas
-                .slice(0, 2)
-                .map((id) => `${ETAPA_POR_ID[id].rotulo} (${quemFaz(ETAPA_POR_ID[id])})`)
-                .join(" · ")}`
-            : "Protocolo completo"}
-        </span>
-      )}
-      {secao !== "docs" && secao !== "pendencia" && secao !== "doca" && (
-        <span className="flex flex-wrap gap-1" aria-label="Etapas feitas">
-          {[...feitas.values()]
-            .sort((x, y) => x.em.localeCompare(y.em))
-            .map((e) => (
-              <span key={e.etapa} className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-900">
-                {ETAPA_POR_ID[e.etapa].rotulo} {hora(e.em)}
-              </span>
-            ))}
-        </span>
-      )}
-    </Link>
+    </details>
   );
 }
 
@@ -291,14 +325,16 @@ export default async function Recebimento({ searchParams }: Props) {
     {
       id: "pendencia",
       titulo: "Pendência de documentos",
-      dica: "Parados no pátio até o ajuste. Depois de ajustar, o recebimento confere de novo.",
+      dica: "Parado no pátio até ajustar. Depois do ajuste, conferir de novo.",
+      cor: "border-l-red-700",
       itens: linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendencia").sort(prio),
       papeis: ["fiscal", "admin"],
     },
     {
       id: "docs",
       titulo: "Conferir documentos",
-      dica: "COA, pedido do XML x ERP, flags obrigatórios e impostos.",
+      dica: "Nota, pedido e impostos — antes de chamar para a doca.",
+      cor: "border-l-amber-600",
       itens: linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendente").sort(prio),
       papeis: ["operador", "fiscal", "admin"],
     },
@@ -306,20 +342,23 @@ export default async function Recebimento({ searchParams }: Props) {
       id: "doca",
       titulo: "Documentos OK · aguardando doca",
       dica: "O operador chama o caminhão para a doca na Agenda do dia.",
+      cor: "border-l-marca",
       itens: linhas.filter((l) => l.status === "chegou" && docsLiberados(l.docs_status)).sort(prio),
       papeis: ["operador", "admin"],
     },
     {
       id: "recebimento",
-      titulo: "Em recebimento (na doca)",
-      dica: "Descarga e conferência física.",
+      titulo: "Na doca",
+      dica: "Descarga e conferência da carga.",
+      cor: "border-l-green-700",
       itens: linhas.filter((l) => l.status === "em_doca" && !tem(l.id, "fim_conferencia")).sort(prio),
       papeis: ["operador", "admin"],
     },
     {
       id: "pos",
       titulo: "Lançamento, identificação e armazenamento",
-      dica: "Depois da conferência: MIGO, endereçamento, etiquetas e guarda dos pallets.",
+      dica: "Depois da conferência: lançamento, etiquetas e guarda dos paletes.",
+      cor: "border-l-violet-600",
       itens: linhas
         .filter((l) => ["em_doca", "liberado", "concluido"].includes(l.status) && tem(l.id, "fim_conferencia") && !tem(l.id, "armazenamento"))
         .sort(prio),
@@ -329,14 +368,39 @@ export default async function Recebimento({ searchParams }: Props) {
   // Cada papel vê primeiro o que é dele
   const ordenadas = [...secoes].sort((a, b) => Number(b.papeis[0] === papel) - Number(a.papeis[0] === papel));
   const vazio = secoes.every((s) => s.itens.length === 0) && casosDecisao.length === 0;
+  const contagem = (id: string) => secoes.find((s) => s.id === id)?.itens.length ?? 0;
+  const agora: { texto: string; classe: string }[] = [
+    ...(casosDecisao.length
+      ? [{ texto: `${casosDecisao.length} ${casosDecisao.length === 1 ? "chegada antecipada" : "chegadas antecipadas"}`, classe: "bg-amber-100 text-amber-950" }]
+      : []),
+    ...(contagem("pendencia")
+      ? [{ texto: `${contagem("pendencia")} ${contagem("pendencia") === 1 ? "pendência" : "pendências"}`, classe: "bg-red-50 text-red-800" }]
+      : []),
+    ...(contagem("docs") ? [{ texto: `${contagem("docs")} conferindo documentos`, classe: "bg-amber-50 text-amber-900" }] : []),
+    ...(contagem("doca") ? [{ texto: `${contagem("doca")} aguardando doca`, classe: "bg-blue-50 text-blue-900" }] : []),
+    ...(contagem("recebimento") ? [{ texto: `${contagem("recebimento")} na doca`, classe: "bg-green-50 text-green-900" }] : []),
+    ...(contagem("pos") ? [{ texto: `${contagem("pos")} pós-conferência`, classe: "bg-violet-50 text-violet-900" }] : []),
+  ];
 
   return (
     <main className="flex flex-col gap-6 p-4 sm:p-8">
       <AutoAtualizar segundos={20} />
       <div className="flex flex-col gap-1">
-        <span className="text-sm text-apagado">Do pátio ao armazenamento · últimos 7 dias</span>
         <h1 className="text-3xl font-bold tracking-tight">Recebimento</h1>
+        <p className="text-apagado">
+          Caminhões que já chegaram: conferir os documentos, descarregar e guardar a carga. Últimos 7 dias.
+        </p>
       </div>
+      {agora.length > 0 && (
+        <p className="cartao flex flex-wrap items-center gap-2 px-4 py-3">
+          <b>Agora:</b>
+          {agora.map((c) => (
+            <span key={c.texto} className={`rounded-full px-2.5 py-1 text-sm font-bold ${c.classe}`}>
+              {c.texto}
+            </span>
+          ))}
+        </p>
+      )}
       <AvisoErro mensagem={erro ?? (error ? "Não foi possível carregar o recebimento." : undefined)} />
       {aviso && (
         <p role="status" className="rounded-lg bg-green-50 px-4 py-3 text-base font-semibold text-green-900">
@@ -345,7 +409,7 @@ export default async function Recebimento({ searchParams }: Props) {
       )}
       {casosDecisao.length > 0 && (
         <section aria-labelledby="sec-antecipadas" className="flex flex-col gap-3">
-          <div className="flex flex-col gap-0.5 border-b-2 border-amber-500 pb-2">
+          <div className="flex flex-col gap-0.5 border-l-4 border-l-amber-500 pl-3">
             <h2 id="sec-antecipadas" className="text-lg font-semibold">
               ⏰ Chegadas antecipadas aguardando decisão · {casosDecisao.length}
             </h2>
@@ -354,7 +418,7 @@ export default async function Recebimento({ searchParams }: Props) {
               aguardando a decisão.
             </p>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3">
+          <div className="flex flex-col gap-3">
             {casosDecisao.map((c) => (
               <CartaoAntecipada key={c.caso.id} c={c} />
             ))}
@@ -370,13 +434,13 @@ export default async function Recebimento({ searchParams }: Props) {
         (s) =>
           s.itens.length > 0 && (
             <section key={s.id} aria-labelledby={`sec-${s.id}`} className="flex flex-col gap-3">
-              <div className="flex flex-col gap-0.5 border-b-2 border-ink pb-2">
+              <div className={`flex flex-col gap-0.5 border-l-4 pl-3 ${s.cor}`}>
                 <h2 id={`sec-${s.id}`} className="text-lg font-semibold">
                   {s.titulo} · {s.itens.length}
                 </h2>
                 <p className="text-sm text-apagado">{s.dica}</p>
               </div>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-3">
+              <div className="flex flex-col gap-3">
                 {s.itens.map((a) => (
                   <Cartao key={a.id} a={a} feitas={feitasDe(a.id)} secao={s.id} motivo={motivos.get(a.id)} />
                 ))}
