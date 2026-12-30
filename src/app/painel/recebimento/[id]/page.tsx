@@ -171,7 +171,7 @@ export default async function DetalheRecebimento({ params, searchParams }: Props
         ) : (
           (docs === "pendente" || docs === "pendencia") && (
             <p className="text-sm text-apagado">
-              Aguardando a conferência do fiscal. A equipe do armazém só enxerga o veículo no Recebimento depois da liberação.
+              Aguardando conferência fiscal. No Recebimento o veículo aparece só como acompanhamento; a conferência é feita pelo fiscal, na tela do fiscal.
             </p>
           )
         )}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AutoAtualizar } from "@/components/AutoAtualizar";
 import { AvisoErro } from "@/components/AvisoErro";
 import { BotaoEnviar } from "@/components/BotaoEnviar";
+import { ChamarDoca } from "@/components/ChamarDoca";
 import { SeloPrioridade } from "@/components/SeloPrioridade";
 import { decidirChegadaAntecipada } from "@/app/painel/actions";
 import {
@@ -12,8 +13,8 @@ import {
   type ChegadaAntecipada,
 } from "@/lib/antecipadas";
 import { hora } from "@/lib/datas";
-import { exigirPapel, PAPEIS_RECEBIMENTO, type Papel } from "@/lib/papel";
-import { haTempo } from "@/lib/patio";
+import { exigirPapel, podeChamarDoca, PAPEIS_RECEBIMENTO, type Papel } from "@/lib/papel";
+import { haTempo, lerPatio } from "@/lib/patio";
 import { docsLiberados, ETAPA_POR_ID, etapasDisponiveis, quemFaz, type DocsStatus, type EtapaFeita, type EtapaId } from "@/lib/recebimento";
 import { createClient } from "@/lib/supabase/server";
 import { nomeTransportadora } from "@/lib/tipos";
@@ -58,11 +59,14 @@ function Cartao({
   feitas,
   secao,
   motivo,
+  docasLivres,
 }: {
   a: Linha;
   feitas: Map<EtapaId, EtapaFeita>;
   secao: string;
   motivo?: string | null;
+  /** Docas livres para chamar (só na seção aguardando doca, para quem pode chamar) */
+  docasLivres?: { id: string; nome: string }[] | null;
 }) {
   const notas = (a.notas_fiscais ?? []).map((n) => n.numero).filter(Boolean).join(", ");
   const transportadora = nomeTransportadora(a as never);
@@ -76,13 +80,14 @@ function Cartao({
         .map((id) => `${ETAPA_POR_ID[id].rotulo} (${quemFaz(ETAPA_POR_ID[id])})`)
         .join(" · ")
     : "Protocolo completo";
+  const comFiscal = secao === "docs" || secao === "pendencia";
   const proximoPasso =
     secao === "pendencia"
-      ? "Aguardar o ajuste e conferir de novo"
+      ? "Com divergências · aguardar o ajuste e a nova conferência do fiscal"
       : secao === "docs"
-        ? "Conferir os documentos (fiscal)"
+        ? "Aguardando conferência fiscal"
         : secao === "doca"
-          ? `Documentos ${a.docs_status === "dispensada" ? "dispensados" : "OK"} · o operador chama para a doca`
+          ? `Documentos ${a.docs_status === "dispensada" ? "dispensados" : "OK"} · chamar para a doca`
           : proximoEtapas;
   const linha2 = [
     (secao === "recebimento" || secao === "pos") && a.docas?.nome ? a.docas.nome : null,
@@ -115,6 +120,14 @@ function Cartao({
             <span className="shrink-0 font-mono text-lg font-semibold">{a.placa ?? "—"}</span>
             <span className="min-w-0 truncate font-semibold">{a.fornecedor ?? "Fornecedor a informar"}</span>
             <SeloPrioridade prioritaria={a.prioritaria} />
+            {secao === "docs" && (
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-950">
+                Aguardando conferência fiscal
+              </span>
+            )}
+            {secao === "pendencia" && (
+              <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-bold text-red-900">Com divergências</span>
+            )}
           </span>
           <span className="flex shrink-0 items-center gap-2">
             {tempo && <span className="text-sm text-apagado">{tempo}</span>}
@@ -151,9 +164,22 @@ function Cartao({
               ))}
           </span>
         )}
-        <Link href={`/painel/recebimento/${a.id}`} className="btn-marca min-h-12 self-start px-6 text-base">
-          {secao === "docs" || secao === "pendencia" ? "Abrir conferência →" : "Abrir recebimento →"}
-        </Link>
+        {comFiscal ? (
+          <p className="rounded-lg bg-chao px-3 py-2.5 text-sm font-semibold text-apagado" role="status">
+            {secao === "pendencia"
+              ? "Com divergências nos documentos. A conferência é feita pelo fiscal, na tela do fiscal."
+              : "Aguardando conferência fiscal. A conferência é feita pelo fiscal, na tela do fiscal."}
+          </p>
+        ) : (
+          <>
+            {secao === "doca" && docasLivres && (
+              <ChamarDoca id={a.id} origem="/painel/recebimento" docasLivres={docasLivres} semDocaTexto="Nenhuma doca livre para descarga agora" />
+            )}
+            <Link href={`/painel/recebimento/${a.id}`} className="btn-marca min-h-12 self-start px-6 text-base">
+              Abrir recebimento →
+            </Link>
+          </>
+        )}
       </div>
     </details>
   );
@@ -316,35 +342,40 @@ export default async function Recebimento({ searchParams }: Props) {
     if (c.resultado === "pendencia" && c.observacao && !motivos.has(c.agendamento_id)) motivos.set(c.agendamento_id, c.observacao);
   }
 
+  // Docas livres para o chamar para a doca de quem já foi liberado pelo fiscal
+  const chama = podeChamarDoca(papel);
+  const patio = chama ? await lerPatio(supabase) : null;
+
   const feitasDe = (id: string) => etapas.get(id) ?? new Map<EtapaId, EtapaFeita>();
   const tem = (id: string, e: EtapaId) => feitasDe(id).has(e);
   const prio = (a: Linha, b: Linha) =>
     Number(b.prioritaria) - Number(a.prioritaria) || (a.chegou_em ?? "").localeCompare(b.chegou_em ?? "");
 
-  // Separação fiscal × armazém: operador e assistente só enxergam o veículo
-  // depois da liberação do fiscal. Fiscal e admin continuam vendo tudo aqui.
-  const veDocumentos = papel === "admin" || papel === "fiscal";
+  // Separação fiscal × armazém: enquanto o veículo está com o fiscal, ele
+  // aparece aqui só como informação ("Aguardando conferência fiscal" /
+  // "Com divergências"), sem opção de abrir a conferência — conferir é só
+  // na tela do fiscal. Depois da liberação, ganha o chamar para a doca.
   const secoes: Secao[] = [
     {
       id: "pendencia",
-      titulo: "Pendência de documentos",
-      dica: "Parado no pátio até ajustar. Depois do ajuste, conferir de novo.",
+      titulo: "Com divergências",
+      dica: "Documentos com divergência: parado no pátio até ajustar e o fiscal conferir de novo. Aqui é só acompanhamento.",
       cor: "border-l-red-700",
-      itens: veDocumentos ? linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendencia").sort(prio) : [],
+      itens: linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendencia").sort(prio),
       papeis: ["fiscal", "admin"],
     },
     {
       id: "docs",
-      titulo: "Conferir documentos",
-      dica: "Nota, pedido e impostos — antes de chamar para a doca. Fica na tela do fiscal.",
+      titulo: "Aguardando conferência fiscal",
+      dica: "Com o fiscal: nota, pedido e impostos. A conferência é feita na tela do fiscal — aqui é só acompanhamento.",
       cor: "border-l-amber-600",
-      itens: veDocumentos ? linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendente").sort(prio) : [],
+      itens: linhas.filter((l) => l.status === "chegou" && l.docs_status === "pendente").sort(prio),
       papeis: ["fiscal", "admin"],
     },
     {
       id: "doca",
       titulo: "Documentos OK · aguardando doca",
-      dica: "O operador chama o caminhão para a doca na Agenda do dia.",
+      dica: "Liberado pelo fiscal: o operador chama o caminhão para a doca.",
       cor: "border-l-marca",
       itens: linhas.filter((l) => l.status === "chegou" && docsLiberados(l.docs_status)).sort(prio),
       papeis: ["operador", "admin"],
@@ -376,10 +407,8 @@ export default async function Recebimento({ searchParams }: Props) {
     ...(casosDecisao.length
       ? [{ texto: `${casosDecisao.length} ${casosDecisao.length === 1 ? "chegada antecipada" : "chegadas antecipadas"}`, classe: "bg-amber-100 text-amber-950" }]
       : []),
-    ...(contagem("pendencia")
-      ? [{ texto: `${contagem("pendencia")} ${contagem("pendencia") === 1 ? "pendência" : "pendências"}`, classe: "bg-red-50 text-red-800" }]
-      : []),
-    ...(contagem("docs") ? [{ texto: `${contagem("docs")} conferindo documentos`, classe: "bg-amber-50 text-amber-900" }] : []),
+    ...(contagem("pendencia") ? [{ texto: `${contagem("pendencia")} com divergências`, classe: "bg-red-50 text-red-800" }] : []),
+    ...(contagem("docs") ? [{ texto: `${contagem("docs")} aguardando conferência fiscal`, classe: "bg-amber-50 text-amber-900" }] : []),
     ...(contagem("doca") ? [{ texto: `${contagem("doca")} aguardando doca`, classe: "bg-blue-50 text-blue-900" }] : []),
     ...(contagem("recebimento") ? [{ texto: `${contagem("recebimento")} na doca`, classe: "bg-green-50 text-green-900" }] : []),
     ...(contagem("pos") ? [{ texto: `${contagem("pos")} pós-conferência`, classe: "bg-violet-50 text-violet-900" }] : []),
@@ -391,9 +420,8 @@ export default async function Recebimento({ searchParams }: Props) {
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl font-bold tracking-tight">Recebimento</h1>
         <p className="text-apagado">
-          {veDocumentos
-            ? "Caminhões que já chegaram: conferir os documentos, descarregar e guardar a carga. Últimos 7 dias."
-            : "Veículos liberados pelo fiscal: chamar para a doca, descarregar e guardar a carga. Últimos 7 dias."}
+          Caminhões que já chegaram: acompanhar a conferência fiscal, chamar para a doca, descarregar e guardar a carga.
+          Últimos 7 dias.
         </p>
       </div>
       {agora.length > 0 && (
@@ -432,9 +460,8 @@ export default async function Recebimento({ searchParams }: Props) {
       )}
       {vazio && (
         <p className="cartao p-6 text-apagado">
-          {veDocumentos
-            ? "Nenhuma carga em recebimento agora. Quando um caminhão fizer check-in na portaria, ele aparece aqui e na tela do fiscal para a conferência dos documentos."
-            : "Nenhuma carga liberada agora. Quando o fiscal liberar os documentos de um veículo, ele aparece aqui para a equipe do armazém."}
+          Nenhuma carga em recebimento agora. Quando um caminhão fizer check-in na portaria, ele aparece aqui aguardando a
+          conferência fiscal.
         </p>
       )}
       {ordenadas.map(
@@ -449,7 +476,14 @@ export default async function Recebimento({ searchParams }: Props) {
               </div>
               <div className="flex flex-col gap-3">
                 {s.itens.map((a) => (
-                  <Cartao key={a.id} a={a} feitas={feitasDe(a.id)} secao={s.id} motivo={motivos.get(a.id)} />
+                  <Cartao
+                    key={a.id}
+                    a={a}
+                    feitas={feitasDe(a.id)}
+                    secao={s.id}
+                    motivo={motivos.get(a.id)}
+                    docasLivres={s.id === "doca" && patio ? patio.livresPara("descarga") : null}
+                  />
                 ))}
               </div>
             </section>

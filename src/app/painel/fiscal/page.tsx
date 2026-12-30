@@ -317,7 +317,7 @@ export default async function Fiscal({ searchParams }: Props) {
         </li>
       </ol>
       <p className="-mt-3 font-semibold text-marca-escuro">
-        A equipe do armazém só enxerga o veículo depois que o fiscal libera.
+        No Recebimento, a equipe do armazém só acompanha: o veículo aparece como “Aguardando conferência fiscal” ou “Com divergências”, sem abrir a conferência. Depois da liberação, ela chama para a doca.
       </p>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
