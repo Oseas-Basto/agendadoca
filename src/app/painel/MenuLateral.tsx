@@ -55,6 +55,12 @@ const ICONES: Record<string, React.ReactNode> = {
       <path d="M9 3h6v3H9zM9 13l2 2 4-4" />
     </>
   ),
+  fiscal: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6M9 15l2 2 4-4" />
+    </>
+  ),
   tv: (
     <>
       <rect x="2" y="4" width="20" height="13" rx="2" />
@@ -81,11 +87,13 @@ export function MenuLateral({
   pendentes,
   ocorrencias,
   recebimento,
+  fiscal,
   papel,
 }: {
   pendentes: number;
   ocorrencias: number;
   recebimento: number;
+  fiscal: number;
   papel: Papel;
 }) {
   const caminho = usePathname();
@@ -93,12 +101,13 @@ export function MenuLateral({
     admin: [
       { href: "/painel/agenda", nome: "Agenda do dia", icone: "agenda" },
       { href: "/painel/solicitacoes", nome: "Solicitações", icone: "solicitacoes", contador: pendentes },
+      { href: "/painel/portaria", nome: "Portaria", icone: "portaria" },
+      { href: "/painel/fiscal", nome: "Fiscal", icone: "fiscal", contador: fiscal },
       { href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento },
       { href: "/painel/agendamentos", nome: "Agendamentos", icone: "agendamentos" },
       { href: "/painel/ocorrencias", nome: "Ocorrências", icone: "ocorrencias", contador: ocorrencias },
       { href: "/painel/indicadores", nome: "Indicadores", icone: "indicadores" },
       { href: "/painel/fornecedores", nome: "Fornecedores", icone: "fornecedores" },
-      { href: "/painel/portaria", nome: "Portaria", icone: "portaria" },
       { href: "/painel/historico", nome: "Histórico da portaria", icone: "historico" },
       { href: "/painel/tv", nome: "Painel de TV", icone: "tv" },
       { href: "/painel/configuracoes", nome: "Configurações", icone: "configuracoes" },
@@ -120,7 +129,10 @@ export function MenuLateral({
       { href: "/painel/historico", nome: "Histórico", icone: "historico" },
       { href: "/painel/tv", nome: "Painel de TV", icone: "tv" },
     ],
-    fiscal: [{ href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento }],
+    fiscal: [
+      { href: "/painel/fiscal", nome: "Fiscal", icone: "fiscal", contador: fiscal },
+      { href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento },
+    ],
     assistente: [{ href: "/painel/recebimento", nome: "Recebimento", icone: "recebimento", contador: recebimento }],
   }[papel];
 

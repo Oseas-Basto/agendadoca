@@ -154,12 +154,26 @@ export default async function DetalheRecebimento({ params, searchParams }: Props
               <span className="rotulo">Observação (obrigatória se algum item não estiver OK)</span>
               <textarea name="observacao" rows={3} maxLength={500} className="campo" placeholder="Ex.: COA do lote 123 não veio; imposto divergente na NF" />
             </label>
-            <div>
-              <BotaoEnviar>Registrar conferência</BotaoEnviar>
+            <div className="flex flex-wrap gap-2">
+              <BotaoEnviar classe="btn-marca min-h-12 flex-1 px-6 text-base" pendente="Liberando…" nome="saida" valor="liberar">
+                Liberar para o recebimento →
+              </BotaoEnviar>
+              <BotaoEnviar
+                classe="btn min-h-12 flex-1 border border-red-300 bg-white px-6 text-base font-semibold text-red-800"
+                pendente="Registrando…"
+                nome="saida"
+                valor="pendencia"
+              >
+                Marcar pendência
+              </BotaoEnviar>
             </div>
           </form>
         ) : (
-          docs === "pendente" && <p className="text-sm text-apagado">Aguardando a conferência de quem trabalha no recebimento.</p>
+          (docs === "pendente" || docs === "pendencia") && (
+            <p className="text-sm text-apagado">
+              Aguardando a conferência do fiscal. A equipe do armazém só enxerga o veículo no Recebimento depois da liberação.
+            </p>
+          )
         )}
 
         {papel === "admin" && a.status === "chegou" && docs !== "dispensada" && docs !== "ok" && exige && (

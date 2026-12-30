@@ -52,9 +52,9 @@ export function etapasDisponiveis(feitas: Map<EtapaId, EtapaFeita> | Set<EtapaId
   return ETAPAS.filter((e) => !tem(e.id) && (!e.depende || tem(e.depende))).map((e) => e.id);
 }
 
-/** Texto de quem faz a etapa: "Operador", "Assistente (MIGO)". */
+/** Texto de quem faz a etapa: "Operador", "Assistente (lançamento no ERP)". */
 export function quemFaz(e: (typeof ETAPAS)[number]): string {
-  const nomes: Partial<Record<Papel, string>> = { operador: "operador", assistente: "assistente (MIGO)" };
+  const nomes: Partial<Record<Papel, string>> = { operador: "operador", assistente: "assistente (lançamento no ERP)" };
   const lista = e.papeis.filter((p) => p !== "admin").map((p) => nomes[p] ?? p);
   return lista.join(" ou ");
 }
