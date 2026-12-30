@@ -5,7 +5,7 @@ import { BotaoEnviar } from "@/components/BotaoEnviar";
 import { ResumoNotas } from "@/components/ResumoNotas";
 import { SeloPrioridade } from "@/components/SeloPrioridade";
 import { hojeISO, hora, limitesDoDia } from "@/lib/datas";
-import { exigirPapel } from "@/lib/papel";
+import { exigirPapel, type Papel } from "@/lib/papel";
 import { haTempo } from "@/lib/patio";
 import {
   DOCS_INFO,
@@ -67,7 +67,7 @@ function CartaoFiscal({
   itensUnidade: string[];
   exige: boolean;
   ultima?: Conferencia;
-  papel: "admin" | "fiscal";
+  papel: Papel;
 }) {
   const pendencia = a.docs_status === "pendencia";
   const info = DOCS_INFO[a.docs_status];
